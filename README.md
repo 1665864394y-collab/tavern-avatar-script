@@ -54,3 +54,19 @@ curl -L -o dq-universal-avatar-v41.62.json \
 3. **提示空间不足**：删掉不用的旧脚本/主题，刷新页面后再导入（脚本内容存在浏览器 localStorage，旧版本占位很大）。
 4. 还失败的话，把酒馆弹出的错误原文发我，我按提示改。
 
+
+## 一行安装（酒馆助手脚本内容填 import）
+
+在酒馆助手 → 脚本库 → 新建脚本，名字随便（如「分档头像」），内容只填这一行：
+
+```js
+import 'https://gcore.jsdelivr.net/gh/1665864394y-collab/tavern-avatar-script@v41.62.1/avatar-v41.62.js'
+```
+
+保存并启用，刷新酒馆。备用 CDN：
+
+```js
+import 'https://cdn.jsdelivr.net/gh/1665864394y-collab/tavern-avatar-script@v41.62.1/avatar-v41.62.js'
+```
+
+（脚本更新后把版本号改成新的 tag 即可；tag 固定，不会半路变成别的代码。）
