@@ -14,7 +14,7 @@
 
 ### 方式一：下载 JSON 导入
 
-1. 下载：[dq-universal-avatar-v41.61.json](https://raw.githubusercontent.com/1665864394y-collab/tavern-avatar-script/main/dq-universal-avatar-v41.61.json)（右键另存为，或打开后 Ctrl+S）。
+1. 下载：[dq-universal-avatar-v41.62.json](https://raw.githubusercontent.com/1665864394y-collab/tavern-avatar-script/main/dq-universal-avatar-v41.62.json)（右键另存为，或打开后 Ctrl+S）。
 2. 酒馆 → 扩展/脚本管理 → 导入该 JSON。
 3. 刷新酒馆页面。
 4. **删掉旧的同名脚本版本**（v40.85、作者 v41.6 等），避免两个脚本同时跑。
@@ -22,8 +22,8 @@
 ### 方式二：命令行下载
 
 ```bash
-curl -L -o dq-universal-avatar-v41.61.json \
-  https://raw.githubusercontent.com/1665864394y-collab/tavern-avatar-script/main/dq-universal-avatar-v41.61.json
+curl -L -o dq-universal-avatar-v41.62.json \
+  https://raw.githubusercontent.com/1665864394y-collab/tavern-avatar-script/main/dq-universal-avatar-v41.62.json
 ```
 
 ## 用法
@@ -39,9 +39,10 @@ curl -L -o dq-universal-avatar-v41.61.json \
 
 ## 版本
 
-- v41.61：在作者 v41.6 上加入分档画风串 + 档案五项 + 档位预览 + 纯净/尺寸开关；移除作者旧「男女自动分流」文本槽。
+- v41.62：在作者 v41.6 上加入分档画风串 + 档案五项 + 档位预览 + 纯净/尺寸开关；移除作者旧「男女自动分流」文本槽。
 
 ## 说明
 
 - 头像尺寸跟随智绘姬时，切 V4.5 通道仍受 ≤1024×1024 / ≤28 步限制。
 - 角色弹窗内的「画风串 + 档案」专属覆盖 UI、`profileCheck` 诊断界面尚未搬入。
+
