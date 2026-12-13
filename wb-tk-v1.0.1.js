@@ -16,7 +16,7 @@
  *   跟真正发请求时的判定一致；拿不到就退回本地近似扫描（常亮 + 关键词 + 次要关键词逻辑）。
  * ========================================================================== */
 
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const ROOT_ID = 'wb-tk-root';
 const LS = {
     pos: 'wbtk:pos',
@@ -462,8 +462,19 @@ async function collect(onProgress) {
     }
 
     const depth = Math.max(1, Number(g.scan_depth ?? 2) || 2);
+    // 干跑不落 sticky / cooldown，但真实状态存在 chatMetadata 里，这里按酒馆的算法补上
+    const timed = (c.chatMetadata && c.chatMetadata.timedWorldInfo) || {};
+    const chatLen = Array.isArray(c.chat) ? c.chat.length : 0;
     for (const it of items) {
+        const st = timed.sticky && timed.sticky[it.key];
+        const cd = timed.cooldown && timed.cooldown[it.key];
+        const stickyOn = !!(st && chatLen < Number(st.end));
+        const cooldownOn = !!(cd && chatLen < Number(cd.end));
+        if (stickyOn) activeSet.add(it.key);
+        else if (cooldownOn) activeSet.delete(it.key);
         it.active = activeSet.has(it.key);
+        it.stickyActive = stickyOn;
+        it.cooling = cooldownOn && !stickyOn;
         if (it.active && !it.constant) {
             const text = tailText(msgs, it.scanDepth || depth);
             it.matched = it.keys.find((k) => matchKey(text, k, it, g)) || null;
@@ -1037,8 +1048,12 @@ function mount(opts) {
         head.append(el('span', 'tk', typeof it.tk === 'number' ? fmt(it.tk) : '…'));
         if (it.disabled) head.append(el('span', 'tag gray', '停用'));
         if (!it.active && !isExtra) head.append(el('span', 'tag gray', '未激活'));
+        if (it.stickyActive) head.append(el('span', 'tag amber', '粘性'));
+        if (it.cooling) head.append(el('span', 'tag gray', '冷却中'));
         if (it.active && it.constant) head.append(el('span', 'tag blue', '蓝灯'));
-        else if (it.active && !it.constant) head.append(el('span', 'tag green', it.matched ? '绿灯' : '绿灯?'));
+        else if (it.active && it.matched) head.append(el('span', 'tag green', '绿灯'));
+        else if (it.active && it.decorators.includes('@@activate')) head.append(el('span', 'tag gray', '@@activate'));
+        else if (it.active && !it.stickyActive && !isExtra) head.append(el('span', 'tag gray', '递归/外部'));
         if (isExtra) head.append(el('span', 'tag amber', 'EJS常驻'));
         if (it.probability > 0 && it.probability < 100) head.append(el('span', 'tag gray', `概率${it.probability}%`));
         if (it.sticky > 0) head.append(el('span', 'tag gray', `粘${it.sticky}`));
