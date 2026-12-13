@@ -16,7 +16,7 @@
  *   跟真正发请求时的判定一致；拿不到就退回本地近似扫描（常亮 + 关键词 + 次要关键词逻辑）。
  * ========================================================================== */
 
-const VERSION = '1.0.3';
+const VERSION = '1.0.4';
 const ROOT_ID = 'wb-tk-root';
 const LS = {
     pos: 'wbtk:pos',
@@ -598,8 +598,8 @@ const CSS = `
   --amber: #b87800;
 }
 .ball {
-  pointer-events: auto; position: fixed; z-index: 99998;
-  width: 46px; height: 46px; border-radius: 50%;
+  pointer-events: auto; position: fixed; z-index: 2147483000;
+  width: 52px; height: 52px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
   background: var(--bg); border: 1px solid var(--line);
   box-shadow: 0 6px 20px rgba(0, 0, 0, .35);
@@ -613,7 +613,7 @@ const CSS = `
   border-radius: 50%; background: var(--green); box-shadow: 0 0 6px var(--green);
 }
 .panel {
-  pointer-events: auto; position: fixed; z-index: 99999;
+  pointer-events: auto; position: fixed; z-index: 2147483001;
   width: 430px; max-width: calc(100vw - 24px);
   max-height: min(78vh, 760px);
   display: none; flex-direction: column;
@@ -829,55 +829,129 @@ function mount(opts) {
     shadow.appendChild(wrap);
 
     // 位置
-    const ballPos = loadPos(LS.pos, { left: hostWin.innerWidth - 68, top: hostWin.innerHeight - 220 });
-    ball.style.left = clamp(ballPos.left, 4, hostWin.innerWidth - 54) + 'px';
-    ball.style.top = clamp(ballPos.top, 4, hostWin.innerHeight - 54) + 'px';
+    const ballPos = loadPos(LS.pos, { left: hostWin.innerWidth - 76, top: hostWin.innerHeight - 220 });
+    ball.style.left = clamp(ballPos.left, 4, hostWin.innerWidth - 60) + 'px';
+    ball.style.top = clamp(ballPos.top, 4, hostWin.innerHeight - 60) + 'px';
     const panelPos = loadPos(LS.panel, { left: clamp(hostWin.innerWidth - 460, 12, hostWin.innerWidth - 440), top: 70 });
     panel.style.left = clamp(panelPos.left, 4, hostWin.innerWidth - 200) + 'px';
     panel.style.top = clamp(panelPos.top, 4, hostWin.innerHeight - 120) + 'px';
 
-    let dragging = null;
-    const startDrag = (e, target, key) => {
+    // 交互：点击开合 + 拖动改位置；拖动不吞点击，点击不依赖 pointer 捕获
+    let drag = null;
+    let lastDragEnd = 0;
+
+    const beginDrag = (e, target, key) => {
         if (e.button !== undefined && e.button !== 0) return;
         const rect = target.getBoundingClientRect();
-        dragging = { target, key, dx: e.clientX - rect.left, dy: e.clientY - rect.top, moved: false, sx: e.clientX, sy: e.clientY };
-        try {
-            target.setPointerCapture(e.pointerId);
-        } catch (err) {}
+        drag = {
+            target,
+            key,
+            dx: e.clientX - rect.left,
+            dy: e.clientY - rect.top,
+            sx: e.clientX,
+            sy: e.clientY,
+            moved: false,
+            pid: e.pointerId,
+        };
     };
     const onMove = (e) => {
-        if (!dragging) return;
-        if (Math.abs(e.clientX - dragging.sx) + Math.abs(e.clientY - dragging.sy) > 4) dragging.moved = true;
-        if (!dragging.moved) return;
-        const t = dragging.target;
+        if (!drag) return;
+        if (!drag.moved && Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) > 6) {
+            drag.moved = true;
+            try {
+                drag.target.setPointerCapture(drag.pid);
+            } catch (err) {}
+        }
+        if (!drag.moved) return;
+        const t = drag.target;
         const w = t.offsetWidth || 48;
         const h = t.offsetHeight || 48;
-        const left = clamp(e.clientX - dragging.dx, 4, hostWin.innerWidth - w - 4);
-        const top = clamp(e.clientY - dragging.dy, 4, hostWin.innerHeight - h - 4);
-        t.style.left = left + 'px';
-        t.style.top = top + 'px';
+        t.style.left = clamp(e.clientX - drag.dx, 4, hostWin.innerWidth - w - 4) + 'px';
+        t.style.top = clamp(e.clientY - drag.dy, 4, hostWin.innerHeight - h - 4) + 'px';
     };
-    const onUp = (e) => {
-        if (!dragging) return;
-        const { target, key, moved } = dragging;
-        dragging = null;
-        if (moved) {
-            savePos(key, { left: parseFloat(target.style.left), top: parseFloat(target.style.top) });
-        }
-        if (target === ball && !moved) togglePanel();
+    const onUp = () => {
+        if (!drag) return;
+        const { target, key, moved } = drag;
+        drag = null;
+        if (!moved) return;
+        lastDragEnd = Date.now();
+        savePos(key, { left: parseFloat(target.style.left) || 0, top: parseFloat(target.style.top) || 0 });
     };
 
-    ball.addEventListener('pointerdown', (e) => startDrag(e, ball, LS.pos));
+    ball.addEventListener('pointerdown', (e) => beginDrag(e, ball, LS.pos));
     header.addEventListener('pointerdown', (e) => {
         if (e.target.closest('button')) return;
-        startDrag(e, panel, LS.panel);
+        beginDrag(e, panel, LS.panel);
     });
-    shadow.addEventListener('pointermove', onMove);
-    shadow.addEventListener('pointerup', onUp);
-    shadow.addEventListener('pointercancel', onUp);
+    doc.addEventListener('pointermove', onMove, true);
+    doc.addEventListener('pointerup', onUp, true);
+    doc.addEventListener('pointercancel', onUp, true);
+
+    // 点击走 click，不用 pointerup 兜：鼠标/触控板/笔都能稳定触发
+    ball.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (Date.now() - lastDragEnd < 350) return;
+        togglePanel();
+    });
+
+    const onKey = (e) => {
+        if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'w' || e.key === 'W')) {
+            e.preventDefault();
+            togglePanel();
+        }
+    };
+    doc.addEventListener('keydown', onKey, true);
+    const cleanups = [
+        () => doc.removeEventListener('pointermove', onMove, true),
+        () => doc.removeEventListener('pointerup', onUp, true),
+        () => doc.removeEventListener('pointercancel', onUp, true),
+        () => doc.removeEventListener('keydown', onKey, true),
+    ];
 
     btnClose.addEventListener('click', () => togglePanel(false));
     btnRefresh.addEventListener('click', () => refresh());
+
+    // 第三个入口：斜杠命令 /wbtk（球被挡住 / 点不到时的兜底）
+    try {
+        const S0 = getST();
+        const P = S0 && S0.SlashCommandParser;
+        const C = S0 && S0.SlashCommand;
+        if (P && C && typeof C.fromProps === 'function' && typeof P.addCommandObject === 'function') {
+            P.addCommandObject(
+                C.fromProps({
+                    name: 'wbtk',
+                    helpString: '打开 / 关闭世界书 TK 面板（也可点「书tk」球或按 Alt+W）',
+                    callback: () => {
+                        togglePanel(true);
+                        return '';
+                    },
+                }),
+            );
+            cleanups.push(() => {
+                try {
+                    if (P.commands) delete P.commands['wbtk'];
+                } catch (e) {}
+            });
+        }
+    } catch (e) {}
+
+    // 脚本库里的按钮（球被别的插件挡住时的第三条路）
+    try {
+        if (typeof replaceScriptButtons === 'function' && typeof eventOn === 'function' && typeof getButtonEvent === 'function') {
+            const btnName = '世界书 TK';
+            replaceScriptButtons([{ name: btnName, visible: true }]);
+            const evName = getButtonEvent(btnName);
+            const onBtn = () => togglePanel();
+            eventOn(evName, onBtn);
+            cleanups.push(() => {
+                try {
+                    if (typeof eventRemoveListener === 'function') eventRemoveListener(evName, onBtn);
+                    replaceScriptButtons([]);
+                } catch (e) {}
+            });
+        }
+    } catch (e) {}
 
     const api = {
         root,
@@ -898,7 +972,33 @@ function mount(opts) {
         const show = force === undefined ? !panel.classList.contains('show') : force;
         applyTheme();
         panel.classList.toggle('show', show);
+        try {
+            hostWin.console.log('[WB-TK] panel', show ? 'open' : 'close');
+        } catch (e) {}
         if (show) {
+            // 别把面板开在屏幕外（换了分辨率/上次拖太边）
+            try {
+                const w = panel.offsetWidth || 430;
+                const h = panel.offsetHeight || 420;
+                const l = clamp(parseFloat(panel.style.left) || 0, 4, Math.max(4, hostWin.innerWidth - w - 4));
+                const t = clamp(parseFloat(panel.style.top) || 0, 4, Math.max(4, hostWin.innerHeight - h - 4));
+                panel.style.left = l + 'px';
+                panel.style.top = t + 'px';
+            } catch (e) {}
+            // 别把球盖住（盖住了就点不到球关面板）
+            try {
+                const b = ball.getBoundingClientRect();
+                const p = panel.getBoundingClientRect();
+                const overlap = !(p.right < b.left || p.left > b.right || p.bottom < b.top || p.top > b.bottom);
+                if (overlap) {
+                    const left = b.left - p.width - 12;
+                    if (left >= 8) {
+                        panel.style.left = left + 'px';
+                    } else {
+                        panel.style.top = Math.max(8, b.top - p.height - 12) + 'px';
+                    }
+                }
+            } catch (e) {}
             if (!S.data || Date.now() - (S.data.ts || 0) > 15000) refresh();
             else renderList();
         }
@@ -1148,6 +1248,11 @@ function mount(opts) {
         try {
             clearTimeout(refreshTimer);
         } catch (e) {}
+        cleanups.forEach((fn) => {
+            try {
+                fn();
+            } catch (e) {}
+        });
         evHooks.forEach((fn) => {
             try {
                 fn();
@@ -1176,7 +1281,7 @@ function signalReady(withToast) {
     try {
         console.log(`[WB-TK] v${VERSION} 已挂载（世界书激活 · TK 面板）`);
     } catch (e) {}
-    if (withToast) toast(`世界书 TK 面板 v${VERSION} 已加载`);
+    if (withToast) toast(`世界书 TK v${VERSION} 已加载：点右下角「书tk」，或按 Alt+W`);
 }
 
 function boot() {
@@ -1202,6 +1307,18 @@ function boot() {
             }
         } catch (e) {}
     }, 2500);
+
+    // 第一次装上先自动开一次，确认脚本活着；之后不再自作主张
+    try {
+        if (!hostWin.localStorage.getItem('wbtk:first-open')) {
+            hostWin.localStorage.setItem('wbtk:first-open', '1');
+            setTimeout(() => {
+                try {
+                    if (hostWin.__WBTK__ && typeof hostWin.__WBTK__.open === 'function') hostWin.__WBTK__.open(true);
+                } catch (e) {}
+            }, 1200);
+        }
+    } catch (e) {}
 }
 
 if (doc.body) boot();
