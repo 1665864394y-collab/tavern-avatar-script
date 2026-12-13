@@ -16,7 +16,7 @@
  *   跟真正发请求时的判定一致；拿不到就退回本地近似扫描（常亮 + 关键词 + 次要关键词逻辑）。
  * ========================================================================== */
 
-const VERSION = '1.0.9';
+const VERSION = '1.0.10';
 const ROOT_ID = 'wb-tk-root';
 const LS = {
     pos: 'wbtk:pos',
@@ -899,7 +899,7 @@ function mount(opts) {
     bar.append(segTkDesc, segTkAsc, segOrder, chk, grow, status);
 
     const list = el('div', 'list');
-    const foot = el('div', 'foot', '蓝灯=常驻；绿灯=关键词命中；「预算外」=规则上会激活但预算不够没进上下文。表内 tk 是条目原文。');
+    const foot = el('div', 'foot', '蓝灯=常驻；绿灯=关键词命中。表内 tk 是条目原文。');
     panel.append(header, sum, bar, list, foot);
     wrap.append(ball, panel);
     shadow.appendChild(wrap);
@@ -1184,10 +1184,8 @@ function mount(opts) {
         const t = d.totals;
         if (S.view === 'last') {
             const line = el('div');
-            line.append(el('span', null, '上一轮实际进上下文 '), el('b', null, String(t.count)), el('span', null, ` 条 · ${fmt(t.tk)} tk`));
-            const line2 = el('div');
-            line2.append(el('span', null, '记录于 ' + new Date(d.ts).toLocaleString('zh-CN', { hour12: false }) + '，就是酒馆那次真发请求时激活的条目'));
-            sum.append(line, line2);
+            line.append(el('span', null, '上一轮实际激活 '), el('b', null, String(t.count)), el('span', null, ` 条 · ${fmt(t.tk)} tk`));
+            sum.append(line);
             return;
         }
         const line = el('div');
@@ -1196,17 +1194,7 @@ function mount(opts) {
             el('b', null, String(t.ruleCount)),
             el('span', null, ` 条 · ${fmt(t.ruleTk)} tk · ${t.books} 本`),
         );
-        const line2 = el('div');
-        line2.append(
-            el('span', null, `实际进上下文 ${t.count} 条 · ${fmt(t.tk)} tk（预算 ${fmt(d.budget)} / 上下文 ${fmt(d.maxContext)}）· `),
-            el('span', null, d.source === 'st' ? '酒馆扫描' : '本地近似'),
-        );
-        sum.append(line, line2);
-        if (t.cutCount) {
-            const line3 = el('div');
-            line3.append(el('span', 'warn', `⚠ 预算只装得下 ${t.count} 条，另外 ${t.cutCount} 条标了「预算外」`));
-            sum.appendChild(line3);
-        }
+        sum.append(line);
     }
 
     let lastComputing = null;
@@ -1337,9 +1325,6 @@ function mount(opts) {
         const ruleTk = book.ruleTotal || book.total;
         const meta = el('span', 'meta');
         meta.append(el('b', null, String(ruleN)), el('span', null, `/${book.allCount} 条 · `), el('b', null, fmt(ruleTk)), el('span', null, ' tk'));
-        if (book.cut.length) {
-            meta.append(el('span', 'tag amber', `预算外 ${book.cut.length}`));
-        }
         const share = el('span', 'share', Math.round((ruleTk / (grand || 1)) * 100) + '%');
         head.append(meta, share);
         head.addEventListener('click', () => {
@@ -1381,7 +1366,6 @@ function mount(opts) {
         else if (lit && it.decorators.includes('@@activate')) head.append(el('span', 'tag gray', '@@activate'));
         else if (lit && it.fromLast) head.append(el('span', 'tag green', '绿灯/其它'));
         else if (lit && !it.stickyActive && !isExtra) head.append(el('span', 'tag gray', '递归/外部'));
-        if (it.cut) head.append(el('span', 'tag amber', '预算外'));
         if (isExtra) head.append(el('span', 'tag amber', 'EJS常驻'));
         if (it.probability > 0 && it.probability < 100) head.append(el('span', 'tag gray', `概率${it.probability}%`));
         if (it.sticky > 0) head.append(el('span', 'tag gray', `粘${it.sticky}`));
