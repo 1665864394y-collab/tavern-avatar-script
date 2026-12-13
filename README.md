@@ -82,13 +82,13 @@ import 'https://cdn.jsdelivr.net/gh/1665864394y-collab/tavern-avatar-script@v41.
 酒馆助手 → 脚本库 → 新建脚本，内容只填这一行：
 
 ```js
-import 'https://gcore.jsdelivr.net/gh/1665864394y-collab/tavern-avatar-script@v1.0.7/wb-tk-v1.0.7.js'
+import 'https://gcore.jsdelivr.net/gh/1665864394y-collab/tavern-avatar-script@v1.0.8/wb-tk-v1.0.8.js'
 ```
 
 备用 CDN：
 
 ```js
-import 'https://cdn.jsdelivr.net/gh/1665864394y-collab/tavern-avatar-script@v1.0.7/wb-tk-v1.0.7.js'
+import 'https://cdn.jsdelivr.net/gh/1665864394y-collab/tavern-avatar-script@v1.0.8/wb-tk-v1.0.8.js'
 ```
 
 保存并启用，刷新酒馆。右下角出现「书tk」圆球，拖到顺手的位置；点一下开面板，球和面板都能拖着走。

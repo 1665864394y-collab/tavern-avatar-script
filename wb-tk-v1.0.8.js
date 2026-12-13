@@ -16,7 +16,7 @@
  *   跟真正发请求时的判定一致；拿不到就退回本地近似扫描（常亮 + 关键词 + 次要关键词逻辑）。
  * ========================================================================== */
 
-const VERSION = '1.0.7';
+const VERSION = '1.0.8';
 const ROOT_ID = 'wb-tk-root';
 const LS = {
     pos: 'wbtk:pos',
@@ -1136,6 +1136,16 @@ function mount(opts) {
                     content: String(e.content || ''),
                     constant: !!e.constant,
                     keys: Array.isArray(e.key) ? e.key.map(String) : [],
+                    secondaryKeys: Array.isArray(e.keysecondary) ? e.keysecondary.map(String) : [],
+                    logic: Number(e.selectiveLogic ?? 0),
+                    scanDepth: 0,
+                    caseSensitive: null,
+                    matchWholeWords: null,
+                    disabled: false,
+                    ignoreBudget: false,
+                    stickyActive: false,
+                    cooling: false,
+                    fromLast: true,
                     order: Number(e.order ?? 0),
                     position: Number(e.position ?? 0),
                     depth: Number(e.depth ?? 4),
@@ -1373,6 +1383,7 @@ function mount(opts) {
         if (lit && it.constant) head.append(el('span', 'tag blue', '蓝灯'));
         else if (lit && it.matched) head.append(el('span', 'tag green', '绿灯'));
         else if (lit && it.decorators.includes('@@activate')) head.append(el('span', 'tag gray', '@@activate'));
+        else if (lit && it.fromLast) head.append(el('span', 'tag green', '绿灯/其它'));
         else if (lit && !it.stickyActive && !isExtra) head.append(el('span', 'tag gray', '递归/外部'));
         if (it.cut) head.append(el('span', 'tag amber', '预算外'));
         if (isExtra) head.append(el('span', 'tag amber', 'EJS常驻'));
