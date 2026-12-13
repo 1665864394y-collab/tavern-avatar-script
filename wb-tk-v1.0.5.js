@@ -16,7 +16,7 @@
  *   跟真正发请求时的判定一致；拿不到就退回本地近似扫描（常亮 + 关键词 + 次要关键词逻辑）。
  * ========================================================================== */
 
-const VERSION = '1.0.4';
+const VERSION = '1.0.5';
 const ROOT_ID = 'wb-tk-root';
 const LS = {
     pos: 'wbtk:pos',
@@ -754,6 +754,13 @@ function mount(opts) {
         root.id = ROOT_ID;
         (doc.body || doc.documentElement).appendChild(root);
     }
+    // 关键：宿主必须是「有盒子」的定位元素。
+    // WebView2 里宿主若是 display:inline 的静态元素，shadow 里的 fixed 内容会算布局但不绘制、也点不到。
+    try {
+        root.style.cssText =
+            'all:initial;display:block;position:fixed;left:0;top:0;width:100vw;height:100vh;' +
+            'pointer-events:none;z-index:2147483000;';
+    } catch (e) {}
     const shadow = root.attachShadow({ mode: 'open' });
     const style = doc.createElement('style');
     style.textContent = CSS;
