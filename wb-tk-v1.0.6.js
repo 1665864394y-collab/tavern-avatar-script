@@ -16,7 +16,7 @@
  *   跟真正发请求时的判定一致；拿不到就退回本地近似扫描（常亮 + 关键词 + 次要关键词逻辑）。
  * ========================================================================== */
 
-const VERSION = '1.0.5';
+const VERSION = '1.0.6';
 const ROOT_ID = 'wb-tk-root';
 const LS = {
     pos: 'wbtk:pos',
@@ -485,13 +485,31 @@ async function collect(onProgress) {
         }
     }
 
-    const activeItems = items.filter((it) => it.active);
-    onProgress?.(0, activeItems.length);
+    // 规则上「该激活」的条目：不设预算上限、不看包含组/概率，只看蓝灯 / 关键词命中 / 粘性 / 装饰器
+    const ruleSet = new Set();
+    for (const it of items) {
+        if (it.disabled) continue;
+        if (it.decorators.includes('@@dont_activate')) continue;
+        if (it.constant || it.decorators.includes('@@activate') || it.stickyActive) {
+            ruleSet.add(it.key);
+            continue;
+        }
+        if (!it.keys.length) continue;
+        const text = tailText(msgs, it.scanDepth || depth);
+        if (it.keys.some((k) => matchKey(text, k, it, g)) && secondaryOk(it, text, g)) ruleSet.add(it.key);
+    }
+    for (const it of items) {
+        it.rule = ruleSet.has(it.key);
+        it.cut = it.rule && !it.active;
+    }
+
+    const relevant = items.filter((it) => it.active || it.rule);
+    onProgress?.(0, relevant.length);
     let done = 0;
-    await mapLimit(activeItems, 6, async (it) => {
+    await mapLimit(relevant, 6, async (it) => {
         it.tk = await countTokens(it.content);
         done++;
-        onProgress?.(done, activeItems.length);
+        onProgress?.(done, relevant.length);
     });
 
     const bookMap = new Map();
@@ -504,27 +522,39 @@ async function collect(onProgress) {
     const books = [];
     for (const b of bookMap.values()) {
         const act = b.items.filter((it) => it.active);
-        if (!act.length) continue;
-        const total = act.reduce((s, it) => s + (it.tk || 0), 0);
+        const ruleList = b.items.filter((it) => it.rule);
+        const cut = b.items.filter((it) => it.cut);
         const extras = b.items.filter(
             (it) =>
                 !it.active &&
+                !it.rule &&
                 !it.disabled &&
                 (it.decorators.includes('@@always_enabled') ||
                     it.decorators.includes('@@preload') ||
                     it.decorators.includes('@@only_preload') ||
+                    it.decorators.includes('@@preprocess') ||
+                    it.decorators.includes('@@preprocessing') ||
+                    it.decorators.includes('@@generate_before') ||
+                    it.decorators.includes('@@generate_after') ||
+                    it.decorators.includes('@@render_before') ||
+                    it.decorators.includes('@@render_after') ||
+                    it.decorators.includes('@@initial_variables') ||
                     /@INJECT|\[InitialVariables\]/.test(it.name)),
         );
+        if (!act.length && !ruleList.length && !extras.length) continue;
         books.push({
             name: b.name,
             active: act,
+            ruleList,
+            cut,
             items: b.items,
             extras,
-            total,
-            allCount: b.items.length,
+            total: act.reduce((s, it) => s + (it.tk || 0), 0),
+            ruleTotal: ruleList.reduce((s, it) => s + (it.tk || 0), 0),
+            allCount: b.items.filter((it) => !it.disabled).length,
         });
     }
-    books.sort((a, b) => b.total - a.total);
+    books.sort((a, b) => b.total - a.total || b.ruleTotal - a.ruleTotal);
 
     const extras = [];
     for (const b of books) extras.push(...b.extras);
@@ -535,13 +565,21 @@ async function collect(onProgress) {
     }
 
     const grand = books.reduce((s, b) => s + b.total, 0);
+    const ruleGrand = books.reduce((s, b) => s + b.ruleTotal, 0);
     return {
         version: VERSION,
         source,
         maxContext,
         budget,
         books,
-        totals: { tk: grand, count: books.reduce((s, b) => s + b.active.length, 0), books: books.length },
+        totals: {
+            tk: grand,
+            count: books.reduce((s, b) => s + b.active.length, 0),
+            ruleTk: ruleGrand,
+            ruleCount: books.reduce((s, b) => s + b.ruleList.length, 0),
+            cutCount: books.reduce((s, b) => s + b.cut.length, 0),
+            books: books.length,
+        },
         ts: Date.now(),
     };
 }
@@ -830,7 +868,7 @@ function mount(opts) {
     bar.append(segTkDesc, segTkAsc, segOrder, chk, grow, status);
 
     const list = el('div', 'list');
-    const foot = el('div', 'foot', '蓝灯=常驻；绿灯=关键词命中。表内 tk 是条目原文，EJS 条目实际按模板结果算。');
+    const foot = el('div', 'foot', '蓝灯=常驻；绿灯=关键词命中；「预算外」=规则上会激活但预算不够没进上下文。表内 tk 是条目原文。');
     panel.append(header, sum, bar, list, foot);
     wrap.append(ball, panel);
     shadow.appendChild(wrap);
@@ -1050,22 +1088,30 @@ function mount(opts) {
         const d = S.data;
         if (!d) return;
         sum.innerHTML = '';
+        const t = d.totals;
         const line = el('div');
         line.append(
-            el('b', null, String(d.totals.count)),
-            el('span', null, ` 条 · `),
-            el('b', null, String(d.totals.books)),
-            el('span', null, ` 本 · `),
-            el('b', null, fmt(d.totals.tk)),
-            el('span', null, ` tk`),
+            el('span', null, '实际进上下文 '),
+            el('b', null, String(t.count)),
+            el('span', null, ` 条 · ${fmt(t.tk)} tk`),
         );
-        const pct = d.budget ? Math.round((d.totals.tk / d.budget) * 100) : 0;
+        if (t.cutCount) {
+            line.append(el('span', null, ' ｜ 规则应激活 '), el('b', null, String(t.ruleCount)), el('span', null, ` 条 · ${fmt(t.ruleTk)} tk`));
+        }
+        const pct = d.budget ? Math.round((t.tk / d.budget) * 100) : 0;
         const line2 = el('div');
         line2.append(
-            el('span', null, `预算 ${fmt(d.budget)} tk（占 ${pct}%）· 上下文 ${fmt(d.maxContext)} · `),
-            el('span', pct > 100 ? 'warn' : null, d.source === 'st' ? '酒馆扫描' : '本地近似'),
+            el('span', null, `预算 ${fmt(d.budget)} tk（${pct}%）· 上下文 ${fmt(d.maxContext)} · `),
+            el('span', null, d.source === 'st' ? '酒馆扫描' : '本地近似'),
         );
         sum.append(line, line2);
+        if (t.cutCount) {
+            const line3 = el('div');
+            line3.append(
+                el('span', 'warn', `⚠ 预算不够，${t.cutCount} 条按规则会激活但没进上下文（下面标「预算外」）`),
+            );
+            sum.appendChild(line3);
+        }
     }
 
     async function refresh() {
@@ -1126,6 +1172,9 @@ function mount(opts) {
         head.append(el('span', 'name', book.name));
         const meta = el('span', 'meta');
         meta.append(el('b', null, String(book.active.length)), el('span', null, `/${book.allCount} 条 · `), el('b', null, fmt(book.total)), el('span', null, ' tk'));
+        if (book.cut.length) {
+            meta.append(el('span', 'tag amber', `预算外 ${book.cut.length}`));
+        }
         const share = el('span', 'share', Math.round((book.total / grand) * 100) + '%');
         head.append(meta, share);
         head.addEventListener('click', () => {
@@ -1136,8 +1185,8 @@ function mount(opts) {
 
         const body = el('div', 'book-b');
         const extraSet = new Set(book.extras);
-        const pool = S.showInactive ? book.items.filter((it) => !extraSet.has(it)) : book.active;
-        const rows = sortItems(pool);
+        const base = S.showInactive ? book.items.filter((it) => !extraSet.has(it)) : book.items.filter((it) => it.active || it.cut);
+        const rows = sortItems(base);
         for (const it of rows) body.appendChild(renderEntry(book, it));
 
         if (book.extras.length) {
@@ -1151,20 +1200,22 @@ function mount(opts) {
 
     function renderEntry(book, it, isExtra) {
         const row = el('div', 'entry');
-        if (!it.active || it.disabled) row.classList.add('off');
+        const lit = it.active || it.cut;
+        if (!lit || it.disabled) row.classList.add('off');
         const key = `${book.name}.${it.uid}`;
         if (S.openEntries.has(key)) row.classList.add('open');
 
         const head = el('div', 'entry-h');
         head.append(el('span', 'tk', typeof it.tk === 'number' ? fmt(it.tk) : '…'));
         if (it.disabled) head.append(el('span', 'tag gray', '停用'));
-        if (!it.active && !isExtra) head.append(el('span', 'tag gray', '未激活'));
+        if (!lit && !isExtra) head.append(el('span', 'tag gray', '未激活'));
         if (it.stickyActive) head.append(el('span', 'tag amber', '粘性'));
         if (it.cooling) head.append(el('span', 'tag gray', '冷却中'));
-        if (it.active && it.constant) head.append(el('span', 'tag blue', '蓝灯'));
-        else if (it.active && it.matched) head.append(el('span', 'tag green', '绿灯'));
-        else if (it.active && it.decorators.includes('@@activate')) head.append(el('span', 'tag gray', '@@activate'));
-        else if (it.active && !it.stickyActive && !isExtra) head.append(el('span', 'tag gray', '递归/外部'));
+        if (lit && it.constant) head.append(el('span', 'tag blue', '蓝灯'));
+        else if (lit && it.matched) head.append(el('span', 'tag green', '绿灯'));
+        else if (lit && it.decorators.includes('@@activate')) head.append(el('span', 'tag gray', '@@activate'));
+        else if (lit && !it.stickyActive && !isExtra) head.append(el('span', 'tag gray', '递归/外部'));
+        if (it.cut) head.append(el('span', 'tag amber', '预算外'));
         if (isExtra) head.append(el('span', 'tag amber', 'EJS常驻'));
         if (it.probability > 0 && it.probability < 100) head.append(el('span', 'tag gray', `概率${it.probability}%`));
         if (it.sticky > 0) head.append(el('span', 'tag gray', `粘${it.sticky}`));
