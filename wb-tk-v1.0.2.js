@@ -16,7 +16,7 @@
  *   跟真正发请求时的判定一致；拿不到就退回本地近似扫描（常亮 + 关键词 + 次要关键词逻辑）。
  * ========================================================================== */
 
-const VERSION = '1.0.1';
+const VERSION = '1.0.2';
 const ROOT_ID = 'wb-tk-root';
 const LS = {
     pos: 'wbtk:pos',
@@ -459,6 +459,10 @@ async function collect(onProgress) {
         items = fb.items;
         activeSet = fb.active;
         msgs = fb.msgs || [];
+    }
+
+    if (!items.length && typeof getWorldbook !== 'function' && typeof getLorebookSettings !== 'function') {
+        throw new Error('拿不到世界书接口（酒馆助手版本过旧或没启用？）');
     }
 
     const depth = Math.max(1, Number(g.scan_depth ?? 2) || 2);
