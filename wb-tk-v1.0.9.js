@@ -16,7 +16,7 @@
  *   跟真正发请求时的判定一致；拿不到就退回本地近似扫描（常亮 + 关键词 + 次要关键词逻辑）。
  * ========================================================================== */
 
-const VERSION = '1.0.8';
+const VERSION = '1.0.9';
 const ROOT_ID = 'wb-tk-root';
 const LS = {
     pos: 'wbtk:pos',
@@ -826,7 +826,7 @@ function mount(opts) {
         const c0 = ctx();
         S.last = (c0.chatMetadata && c0.chatMetadata.__wbtk_last) || S.last || null;
     } catch (e) {}
-    S.view = S.last ? 'last' : 'preview';
+    S.view = 'preview';
 
     const sum = el('div', 'sum', '还没扫描');
     const bar = el('div', 'bar');
@@ -866,9 +866,9 @@ function mount(opts) {
         });
         return s;
     };
+    const segPrev = mkView('preview', '按规则');
     const segLast = mkView('last', '上一轮');
-    const segPrev = mkView('preview', '预演');
-    bar.append(segLast, segPrev);
+    bar.append(segPrev, segLast);
     const chk = el('label', 'chk');
     const chkBox = doc.createElement('input');
     chkBox.type = 'checkbox';
@@ -1192,25 +1192,19 @@ function mount(opts) {
         }
         const line = el('div');
         line.append(
-            el('span', null, '实际进上下文 '),
-            el('b', null, String(t.count)),
-            el('span', null, ` 条 · ${fmt(t.tk)} tk`),
+            el('span', null, '按规则应激活 '),
+            el('b', null, String(t.ruleCount)),
+            el('span', null, ` 条 · ${fmt(t.ruleTk)} tk · ${t.books} 本`),
         );
-        if (t.cutCount) {
-            line.append(el('span', null, ' ｜ 规则应激活 '), el('b', null, String(t.ruleCount)), el('span', null, ` 条 · ${fmt(t.ruleTk)} tk`));
-        }
-        const pct = d.budget ? Math.round((t.tk / d.budget) * 100) : 0;
         const line2 = el('div');
         line2.append(
-            el('span', null, `预算 ${fmt(d.budget)} tk（${pct}%）· 上下文 ${fmt(d.maxContext)} · `),
+            el('span', null, `实际进上下文 ${t.count} 条 · ${fmt(t.tk)} tk（预算 ${fmt(d.budget)} / 上下文 ${fmt(d.maxContext)}）· `),
             el('span', null, d.source === 'st' ? '酒馆扫描' : '本地近似'),
         );
         sum.append(line, line2);
         if (t.cutCount) {
             const line3 = el('div');
-            line3.append(
-                el('span', 'warn', `⚠ 预算不够，${t.cutCount} 条按规则会激活但没进上下文（下面标「预算外」）`),
-            );
+            line3.append(el('span', 'warn', `⚠ 预算只装得下 ${t.count} 条，另外 ${t.cutCount} 条标了「预算外」`));
             sum.appendChild(line3);
         }
     }
@@ -1326,7 +1320,7 @@ function mount(opts) {
             list.appendChild(el('div', 'empty', '这次生成没有任何世界书条目被激活（或没有绑定世界书）'));
             return;
         }
-        const grand = d.totals.tk || 1;
+        const grand = d.totals.ruleTk || d.totals.tk || 1;
         for (const book of d.books) {
             list.appendChild(renderBook(book, grand));
         }
@@ -1339,12 +1333,14 @@ function mount(opts) {
         const head = el('div', 'book-h');
         head.append(el('span', 'caret', '▶'));
         head.append(el('span', 'name', book.name));
+        const ruleN = book.ruleList.length || book.active.length;
+        const ruleTk = book.ruleTotal || book.total;
         const meta = el('span', 'meta');
-        meta.append(el('b', null, String(book.active.length)), el('span', null, `/${book.allCount} 条 · `), el('b', null, fmt(book.total)), el('span', null, ' tk'));
+        meta.append(el('b', null, String(ruleN)), el('span', null, `/${book.allCount} 条 · `), el('b', null, fmt(ruleTk)), el('span', null, ' tk'));
         if (book.cut.length) {
             meta.append(el('span', 'tag amber', `预算外 ${book.cut.length}`));
         }
-        const share = el('span', 'share', Math.round((book.total / grand) * 100) + '%');
+        const share = el('span', 'share', Math.round((ruleTk / (grand || 1)) * 100) + '%');
         head.append(meta, share);
         head.addEventListener('click', () => {
             if (S.closedBooks.has(book.name)) S.closedBooks.delete(book.name);
