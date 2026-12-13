@@ -16,7 +16,7 @@
  *   跟真正发请求时的判定一致；拿不到就退回本地近似扫描（常亮 + 关键词 + 次要关键词逻辑）。
  * ========================================================================== */
 
-const VERSION = '1.0.6';
+const VERSION = '1.0.7';
 const ROOT_ID = 'wb-tk-root';
 const LS = {
     pos: 'wbtk:pos',
@@ -588,6 +588,9 @@ async function collect(onProgress) {
 
 const S = {
     data: null,
+    lastData: null,
+    last: null,
+    view: 'preview',
     loading: false,
     sort: safe(() => hostWin.localStorage.getItem(LS.sort), 'tk-desc') || 'tk-desc',
     showInactive: safe(() => hostWin.localStorage.getItem(LS.inactive), '0') === '1',
@@ -819,6 +822,12 @@ function mount(opts) {
     const btnClose = el('button', null, '×');
     header.append(title, btnRefresh, btnClose);
 
+    try {
+        const c0 = ctx();
+        S.last = (c0.chatMetadata && c0.chatMetadata.__wbtk_last) || S.last || null;
+    } catch (e) {}
+    S.view = S.last ? 'last' : 'preview';
+
     const sum = el('div', 'sum', '还没扫描');
     const bar = el('div', 'bar');
     const mkSeg = (mode, label) => {
@@ -830,7 +839,7 @@ function mount(opts) {
             try {
                 hostWin.localStorage.setItem(LS.sort, mode);
             } catch (e) {}
-            bar.querySelectorAll('.seg').forEach((n) => n.classList.toggle('on', n.dataset.sort === mode));
+            bar.querySelectorAll('.seg[data-sort]').forEach((n) => n.classList.toggle('on', n.dataset.sort === mode));
             renderList();
         });
         return s;
@@ -838,6 +847,28 @@ function mount(opts) {
     const segTkDesc = mkSeg('tk-desc', 'TK ↓');
     const segTkAsc = mkSeg('tk-asc', 'TK ↑');
     const segOrder = mkSeg('order', '原顺序');
+    const mkView = (mode, label) => {
+        const s = el('div', 'seg', label);
+        s.dataset.view = mode;
+        if (S.view === mode) s.classList.add('on');
+        s.addEventListener('click', async () => {
+            S.view = mode;
+            bar.querySelectorAll('.seg[data-view]').forEach((n) => n.classList.toggle('on', n.dataset.view === mode));
+            if (mode === 'last') {
+                if (!S.lastData) S.lastData = await computeLast();
+                setSummary();
+                renderList();
+                setStatus(S.lastData ? '上一轮记录' : '还没有上一轮记录');
+            } else {
+                if (!S.data) refresh();
+                else { setSummary(); renderList(); }
+            }
+        });
+        return s;
+    };
+    const segLast = mkView('last', '上一轮');
+    const segPrev = mkView('preview', '预演');
+    bar.append(segLast, segPrev);
     const chk = el('label', 'chk');
     const chkBox = doc.createElement('input');
     chkBox.type = 'checkbox';
@@ -1044,8 +1075,15 @@ function mount(opts) {
                     }
                 }
             } catch (e) {}
-            if (!S.data || Date.now() - (S.data.ts || 0) > 15000) refresh();
-            else renderList();
+            if (S.view === 'last') {
+                if (!S.lastData || Date.now() - (S.lastData.ts || 0) > 15000) refresh();
+                else { setSummary(); renderList(); }
+            } else if (!S.data || Date.now() - (S.data.ts || 0) > 15000) {
+                refresh();
+            } else {
+                setSummary();
+                renderList();
+            }
         }
     }
 
@@ -1077,6 +1115,48 @@ function mount(opts) {
                 c.eventSource.removeListener(n, onEv);
             } catch (e) {}
         }));
+
+        // 真·上一轮：酒馆真正发请求时激活的世界书条目（预算已经砍完、概率已经掷过）
+        try {
+            S.last = (c.chatMetadata && c.chatMetadata.__wbtk_last) || null;
+        } catch (e) {}
+        const actName = et.WORLD_INFO_ACTIVATED || 'world_info_activated';
+        const onActivated = (entries) => {
+            if (!Array.isArray(entries) || !entries.length) return;
+            const seen = new Set();
+            const items = [];
+            for (const e of entries) {
+                const key = `${e.world}.${e.uid}`;
+                if (seen.has(key)) continue;
+                seen.add(key);
+                items.push({
+                    world: String(e.world || ''),
+                    uid: e.uid,
+                    name: String(e.comment || e.name || '(未命名条目)'),
+                    content: String(e.content || ''),
+                    constant: !!e.constant,
+                    keys: Array.isArray(e.key) ? e.key.map(String) : [],
+                    order: Number(e.order ?? 0),
+                    position: Number(e.position ?? 0),
+                    depth: Number(e.depth ?? 4),
+                    decorators: Array.isArray(e.decorators) ? e.decorators.slice() : [],
+                    sticky: Number(e.sticky ?? 0) || 0,
+                    probability: e.useProbability === false ? 100 : Number(e.probability ?? 100),
+                });
+            }
+            S.last = { ts: Date.now(), items };
+            try {
+                c.chatMetadata.__wbtk_last = S.last;
+                if (typeof c.saveMetadata === 'function') c.saveMetadata();
+            } catch (e) {}
+            if (panel.classList.contains('show') && S.view === 'last') refresh();
+        };
+        c.eventSource.on(actName, onActivated);
+        evHooks.push(() => {
+            try {
+                c.eventSource.removeListener(actName, onActivated);
+            } catch (e) {}
+        });
     } catch (e) {}
 
     function setStatus(text) {
@@ -1085,10 +1165,21 @@ function mount(opts) {
     }
 
     function setSummary() {
-        const d = S.data;
-        if (!d) return;
+        const d = S.view === 'last' ? S.lastData : S.data;
+        if (!d) {
+            sum.textContent = S.view === 'last' ? '还没有上一轮记录：先发一条消息' : '还没扫描';
+            return;
+        }
         sum.innerHTML = '';
         const t = d.totals;
+        if (S.view === 'last') {
+            const line = el('div');
+            line.append(el('span', null, '上一轮实际进上下文 '), el('b', null, String(t.count)), el('span', null, ` 条 · ${fmt(t.tk)} tk`));
+            const line2 = el('div');
+            line2.append(el('span', null, '记录于 ' + new Date(d.ts).toLocaleString('zh-CN', { hour12: false }) + '，就是酒馆那次真发请求时激活的条目'));
+            sum.append(line, line2);
+            return;
+        }
         const line = el('div');
         line.append(
             el('span', null, '实际进上下文 '),
@@ -1114,11 +1205,79 @@ function mount(opts) {
         }
     }
 
+    let lastComputing = null;
+    async function computeLast() {
+        if (!S.last || !Array.isArray(S.last.items) || !S.last.items.length) return null;
+        const items = S.last.items.map((raw) => ({
+            ...raw,
+            key: `${raw.world}.${raw.uid}`,
+            active: true,
+            rule: true,
+            cut: false,
+            matched: null,
+            tk: undefined,
+        }));
+        await mapLimit(items, 6, async (it) => {
+            it.tk = await countTokens(it.content);
+        });
+        const map = new Map();
+        for (const it of items) {
+            const name = it.world || '（未绑定世界书）';
+            if (!map.has(name)) map.set(name, { name, items: [] });
+            map.get(name).items.push(it);
+        }
+        const books = [];
+        for (const b of map.values()) {
+            books.push({
+                name: b.name,
+                active: b.items,
+                ruleList: b.items,
+                cut: [],
+                items: b.items,
+                extras: [],
+                total: b.items.reduce((s, i) => s + (i.tk || 0), 0),
+                ruleTotal: 0,
+                allCount: b.items.length,
+            });
+        }
+        books.sort((a, b) => b.total - a.total);
+        return {
+            source: 'last',
+            ts: S.last.ts,
+            maxContext: 0,
+            budget: 0,
+            books,
+            totals: {
+                tk: books.reduce((s, b) => s + b.total, 0),
+                count: items.length,
+                ruleTk: 0,
+                ruleCount: 0,
+                cutCount: 0,
+                books: books.length,
+            },
+        };
+    }
+
     async function refresh() {
         if (S.loading) return;
         S.loading = true;
         applyTheme();
         btnRefresh.disabled = true;
+        if (S.view === 'last') {
+            setStatus('读上一轮…');
+            try {
+                S.lastData = await computeLast();
+                setSummary();
+                renderList();
+                setStatus(S.lastData ? '上一轮记录' : '还没有上一轮记录');
+            } catch (e) {
+                setStatus('读取失败：' + (e && e.message ? e.message : e));
+            } finally {
+                S.loading = false;
+                btnRefresh.disabled = false;
+            }
+            return;
+        }
         setStatus('扫描中…');
         try {
             const data = await collect((done, total) => {
@@ -1148,7 +1307,7 @@ function mount(opts) {
 
     function renderList() {
         list.textContent = '';
-        const d = S.data;
+        const d = S.view === 'last' ? S.lastData : S.data;
         if (!d) {
             list.appendChild(el('div', 'empty', '点 ⟳ 扫描一次'));
             return;
