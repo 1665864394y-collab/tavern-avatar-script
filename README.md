@@ -14,7 +14,7 @@
 
 ### 方式一：下载 JSON 导入
 
-1. 下载：[dq-universal-avatar-v41.74.json](https://raw.githubusercontent.com/1665864394y-collab/tavern-avatar-script/main/dq-universal-avatar-v41.74.json)（右键另存为，或打开后 Ctrl+S）。
+1. 下载：[dq-universal-avatar-v41.75.json](https://raw.githubusercontent.com/1665864394y-collab/tavern-avatar-script/main/dq-universal-avatar-v41.75.json)（右键另存为，或打开后 Ctrl+S）。
 2. 酒馆 → 扩展/脚本管理 → 导入该 JSON。
 3. 刷新酒馆页面。
 4. **删掉旧的同名脚本版本**（v40.85、作者 v41.6 等），避免两个脚本同时跑。
@@ -22,8 +22,8 @@
 ### 方式二：命令行下载
 
 ```bash
-curl -L -o dq-universal-avatar-v41.74.json \
-  https://raw.githubusercontent.com/1665864394y-collab/tavern-avatar-script/main/dq-universal-avatar-v41.74.json
+curl -L -o dq-universal-avatar-v41.75.json \
+  https://raw.githubusercontent.com/1665864394y-collab/tavern-avatar-script/main/dq-universal-avatar-v41.75.json
 ```
 
 ## 用法
@@ -39,6 +39,7 @@ curl -L -o dq-universal-avatar-v41.74.json \
 
 ## 版本
 
+- v41.75：外貌词只取「头部DNA」（不再拼「上半身DNA」），服装词仍取「上半身服装」。
 - v41.74：适配角色 DNA 档案库 v4，外貌词改读「头部DNA + 上半身DNA」、服装词改读「上半身服装」，旧四栏（核心DNA/服装DNA/外貌串/服装串）保留兜底。
 - v41.62：在作者 v41.6 上加入分档画风串 + 档案五项 + 档位预览 + 纯净/尺寸开关；移除作者旧「男女自动分流」文本槽。
 
@@ -61,13 +62,13 @@ curl -L -o dq-universal-avatar-v41.74.json \
 在酒馆助手 → 脚本库 → 新建脚本，名字随便（如「分档头像」），内容只填这一行：
 
 ```js
-import 'https://gcore.jsdelivr.net/gh/1665864394y-collab/tavern-avatar-script@v41.74/avatar-v41.74.js'
+import 'https://gcore.jsdelivr.net/gh/1665864394y-collab/tavern-avatar-script@v41.75/avatar-v41.75.js'
 ```
 
 保存并启用，刷新酒馆。备用 CDN：
 
 ```js
-import 'https://cdn.jsdelivr.net/gh/1665864394y-collab/tavern-avatar-script@v41.74/avatar-v41.74.js'
+import 'https://cdn.jsdelivr.net/gh/1665864394y-collab/tavern-avatar-script@v41.75/avatar-v41.75.js'
 ```
 
 （脚本更新后把版本号改成新的 tag 即可；tag 固定，不会半路变成别的代码。）
