@@ -1,11 +1,20 @@
-/* 通用对话头像 · 全能美化与富文本版 v40.31
-   基于 v38.3 / v40 完整底座升级（兼容同人图鉴 v4.2.2 联动、DNA 档案库、三档换装维持、小铅笔编辑防回退与配置无损迁移）：
-   - 11 套日/夜双模预设：原有 5 套创意美学 + 新增 6 套仿聊天 App 风格（微信 / QQ / iMessage / LINE / Discord / Telegram）
-   - 精细气泡自定义引擎：长宽高/最大最小尺寸、上下左右内边距、头像对齐与间距、无边框也生效的双层/弯钩小三角、名牌样式与内外位置、情绪标签与轻量时间戳、吸顶实时预览 + 主题码弹窗导入导出
-   - 界面全面重构（高级磨砂质感 + 手机端防误触）：4 大清晰分页 + 手风琴折叠卡 + 角色搜索 + 危险操作物理隔离二次确认 + 未保存防误关 + 面板自身外观自定义 + 悬浮球防误触阈值/贴边吸附/透明度
-   - 主角（char）封面兜底：三态开关（关闭 / 仅临时兜底后台照常生图 / 固定用封面不生图）+ 宽松主角名匹配 + 单卡「封面非人像（风景图）跳过兜底」+ 高对比无图占位 + 防纯风景/空镜提示词保护
-   - 正文聊天富文本套件（独立总开关 + 逐项子开关，仅作用于气泡内，默认不乱烧额度）：语音条、表情包/贴纸（支持本地/图床库 + 自动去白底透明化 + 可选 Q 版生图）、照片消息卡、红包/转账、引用回复、撤回偷看、位置/音乐分享卡、时间/拍一拍系统条
-   - 独立生图通道（联动智绘姬 st-chatu8）：头像 / 表情包 / 照片卡各自可选「跟随智绘姬当前设置」或「临时切 NovelAI V4.5 Full / Curated（Opus 免费无限 ≤1024×1024 / ≤28步，发完自动秒还原且不落盘污染配置）」 */
+/* 通用对话头像 · 全能美化与富文本版 v41.78（差分修复 + 面板精简 + 世界书协议优化）
+   v41.78 变更：
+   1. 修复同角色无法生成不同表情头像：
+      - 修复「纯净模式 / 完全等同智绘姬」在 buildFullPrompt 中跳过表情词（exObj.tags）的问题，纯净模式仅略过通用后缀与防废词，完整保留情绪差分；
+      - 新增内置「沉稳/认真 (serious)」表情槽并扩充 6 大情绪中文关键词 + 强化冲突表情剥离词表（expressionless/stoic/frown/smug 等），避免冷静/沉思/严肃等情绪全部塌缩回默认图；
+      - 修复分档画风在「跟随智绘姬」时忽略全局画风前缀（CFG.stylePrefix）与单角色手填专属画风（styleOverride）的缺陷。
+   2. 优化配套世界书模板（① 对白格式 & ② 富文本格式）：
+      - 换装规范：改为「角色首次登场，或衣着/外观状态与此前明显不同时（如换新衣、卸甲、淋湿、战损沾血等）写一次 @服装」，避免频繁换场景刷屏又防止后期彻底不写 @服装；
+      - 富文本规范：放宽古风/修仙/正剧下的表情包与留影卡触发时机，不再局限于现代手机聊天。
+   3. 界面与代码深度瘦身：
+      - TAB 3 / TAB 4 去掉重复的通道与 Vibe 控件，合并打架的贴纸白边与 Vibe 开关，把抠图/隔离/防封/保护词等底层微调折叠进「⚙️ 高级微调」，主界面清爽直观；
+      - 清理 v41.64 遗留的死代码（旧画师串库导入导出与男女旧槽位）及 150 行硬编码古早版本键列表。
+   v41.77 变更：角色卡升级换了文件名后兜底扫「同系列角色卡」的 DNA 桶。
+   v41.76 变更：修复正文换装不生效 —— DNA 默认服装不再覆盖正文 @服装 / 【换装:】 指定的服装。
+   v41.75 变更：外貌词只取 头部DNA，不再拼 上半身DNA。
+   v41.74 变更：适配角色 DNA 档案库 v4（头部DNA / 上半身服装）。
+   基于 v38.3 / v40 完整底座升级（兼容同人图鉴联动、DNA 档案库、三档换装维持、11 套日/夜仿聊天 App 主题、聊天富文本与 NAI V4.5 独立通道）。 */
 (function () {
   'use strict';
 
@@ -19,7 +28,7 @@
     try { HOST_WIN.__DQ_UNIV_AVATAR_CLEANUP(); } catch (e) {}
   }
 
-  var SCRIPT_VERSION = 'v41.73';
+  var SCRIPT_VERSION = 'v41.78';
   var EVENT_REQ = 'generate-image-request';
   var EVENT_RES = 'generate-image-response';
   var DB_NAME = 'DQ_Universal_Avatar_DB_v1';
@@ -33,12 +42,13 @@
 
   var BASE_EXPRESSIONS = [
     { id: 'default', label: '默认', tags: '', keywords: [] },
-    { id: 'happy', label: '开心', tags: 'happy, gentle smile, warm expression', keywords: ['笑', '微笑', '轻笑', '浅笑', '莞尔', '大笑', '开心', '高兴', '愉快', '愉悦', '温柔', '宠溺', '温和', '柔声', '喜悦', '欣慰', '欣喜', '雀跃', '灿烂', '明媚', '勾唇', '扬唇', '眉眼弯弯', '眯眼笑', '笑吟吟', '笑眯眯', '欢快', '乐', 'happy', 'smile', 'laugh', 'gentle'] },
-    { id: 'smirk', label: '挑眉/坏笑', tags: 'smirk, raised eyebrow, playful confident expression', keywords: ['挑眉', '坏笑', '邪笑', '冷笑', '嗤笑', '玩味', '兴味', '得意', '嘲讽', '调侃', '戏谑', '促狭', '轻佻', '狡黠', '不屑', '轻蔑', '挑衅', '揶揄', '眯眼', '似笑非笑', '皮笑肉不笑', '意味深长', '微抬眼帘', '斜睨', 'smirk', 'tease', 'sly'] },
-    { id: 'angry', label: '生气', tags: 'angry, furrowed brows, sharp glare, stern expression', keywords: ['怒', '生气', '愤怒', '愠怒', '愠色', '恼', '不悦', '皱眉', '蹙眉', '冰冷', '冷声', '寒声', '森冷', '厉声', '厉喝', '冷哼', '咬牙', '烦躁', '暴躁', '不耐', '训斥', '喝斥', '瞪', '冷脸', '沉脸', '阴沉', '凌厉', '杀气', '冷眸', '低喝', 'angry', 'furious', 'glare', 'stern'] },
-    { id: 'sad', label: '悲伤', tags: 'sad, downcast eyes, melancholic expression', keywords: ['悲', '伤', '哀伤', '难过', '失落', '落寞', '低落', '沮丧', '消沉', '委屈', '心酸', '落泪', '流泪', '红眼眶', '眼眶微红', '红了眼', '哭', '呜咽', '叹气', '叹息', '无奈', '疲惫', '无力', '苦笑', '苦涩', '黯然', '惆怅', '寂寞', '垂眸', '低垂', '哽咽', '幽怨', '痛', 'sad', 'cry', 'tears', 'tired', 'sigh'] },
-    { id: 'shy', label: '害羞', tags: 'blush, shy, embarrassed expression, slightly looking away', keywords: ['害羞', '娇羞', '羞涩', '羞赧', '脸红', '绯红', '红透', '羞', '窘', '心虚', '慌张', '手足无措', '眼神躲闪', '别过头', '耳尖微红', '耳根红', '耳红', '不好意思', '局促', '腼腆', '扭捏', '心动', '结巴', '支支吾吾', 'shy', 'blush', 'embarrassed', 'flustered'] },
-    { id: 'surprised', label: '惊讶', tags: 'surprised, wide eyes, parted lips, shocked expression', keywords: ['惊', '震惊', '惊讶', '惊愕', '惊诧', '惊慌', '惊呼', '骇然', '诧异', '愣', '发愣', '微怔', '一怔', '怔住', '怔然', '呆住', '错愕', '失声', '目瞪口呆', '睁大眼', '瞳孔地震', '愕然', '吃惊', '猛地', '慌乱', '不敢置信', 'surprised', 'shock', 'stunned', 'gasp'] }
+    { id: 'happy', label: '开心', tags: 'happy, gentle smile, warm expression', keywords: ['笑', '微笑', '轻笑', '浅笑', '淡笑', '莞尔', '大笑', '开心', '高兴', '愉快', '愉悦', '温柔', '宠溺', '温和', '温润', '和煦', '柔声', '喜悦', '欣慰', '欣喜', '雀跃', '灿烂', '明媚', '勾唇', '扬唇', '忍俊不禁', '眉眼弯弯', '眯眼笑', '笑吟吟', '笑眯眯', '欢快', '乐', 'happy', 'smile', 'laugh', 'gentle', 'warm'] },
+    { id: 'serious', label: '沉稳/认真', tags: 'serious, calm, focused expression, composed', keywords: ['冷静', '平静', '沉思', '思索', '沉吟', '凝重', '严肃', '认真', '专注', '淡然', '漠然', '冷淡', '肃然', '镇定', '沉着', '端庄', '严谨', '疑惑', '困惑', '警惕', '审视', '若有所思', '目光深邃', '面色平静', 'calm', 'serious', 'focused', 'thoughtful', 'composed', 'stoic'] },
+    { id: 'smirk', label: '挑眉/坏笑', tags: 'smirk, raised eyebrow, playful confident expression', keywords: ['挑眉', '坏笑', '邪笑', '邪魅', '冷笑', '嗤笑', '玩味', '兴味', '得意', '嘲讽', '调侃', '戏谑', '促狭', '轻佻', '狡黠', '不屑', '轻蔑', '挑衅', '揶揄', '眯眼', '似笑非笑', '皮笑肉不笑', '意味深长', '微抬眼帘', '斜睨', '玩世不恭', 'smirk', 'tease', 'sly', 'smug'] },
+    { id: 'angry', label: '生气', tags: 'angry, furrowed brows, sharp glare, stern expression', keywords: ['怒', '生气', '愤怒', '愠怒', '愠色', '恼', '恼火', '不满', '不悦', '皱眉', '蹙眉', '冰冷', '冷声', '寒声', '森冷', '冷冽', '冷漠', '厉声', '厉喝', '厉色', '冷哼', '咬牙', '烦躁', '暴躁', '不耐', '训斥', '喝斥', '瞪', '冷脸', '沉脸', '阴沉', '凌厉', '杀气', '肃杀', '冷眸', '低喝', 'angry', 'furious', 'glare', 'stern', 'scowl'] },
+    { id: 'sad', label: '悲伤', tags: 'sad, downcast eyes, melancholic expression', keywords: ['悲', '伤', '哀伤', '难过', '失落', '落寞', '低落', '沮丧', '消沉', '郁闷', '委屈', '心酸', '心疼', '落泪', '流泪', '红眼眶', '眼眶微红', '红了眼', '哭', '呜咽', '叹气', '叹息', '叹惋', '无奈', '疲惫', '无力', '苦笑', '苦涩', '自嘲', '黯然', '惆怅', '寂寞', '垂眸', '低垂', '哽咽', '幽怨', '痛', 'sad', 'cry', 'tears', 'tired', 'sigh'] },
+    { id: 'shy', label: '害羞', tags: 'blush, shy, embarrassed expression, slightly looking away', keywords: ['害羞', '娇羞', '羞涩', '羞赧', '羞窘', '尴尬', '窘态', '脸红', '绯红', '红透', '羞', '窘', '心虚', '慌张', '手足无措', '眼神躲闪', '别过头', '别过眼', '耳尖微红', '耳根红', '耳红', '耳热', '不好意思', '局促', '腼腆', '扭捏', '心动', '结巴', '支支吾吾', '轻咳', 'shy', 'blush', 'embarrassed', 'flustered'] },
+    { id: 'surprised', label: '惊讶', tags: 'surprised, wide eyes, parted lips, shocked expression', keywords: ['惊', '震惊', '惊讶', '惊愕', '惊诧', '惊奇', '惊慌', '惊呼', '骇然', '诧异', '愣', '一愣', '发愣', '微怔', '一怔', '怔住', '怔然', '怔愣', '呆住', '失神', '错愕', '失声', '目瞪口呆', '睁大眼', '瞳孔地震', '愕然', '吃惊', '猛地', '慌乱', '不敢置信', 'surprised', 'shock', 'stunned', 'gasp'] }
   ];
 
   var EXPRESSIONS = [];
@@ -89,7 +99,6 @@
     wardrobeHideEmptyTemp: true,
     inheritOutfit: true,
     filterPasserbyNames: false,
-    autoSceneOutfitFallback: false,
     stripAtlasClothingOnOutfit: true,
     stripLowerBodyTags: true,
     antiRefSheet: true,
@@ -98,15 +107,8 @@
     antiSceneryTags: '-1.5::no humans, scenery, landscape only, empty room::',
     avatarNegativeTags: '-1.5::lowres, bad anatomy, bad hands, extra digits, text, watermark, signature, logo, username, border, frame, blurry, out of focus, chibi, multiple people, crowd::',
     pruneDays: 3,
-    artistPresets: [],
-    genderStyleAuto: false,
-    maleStylePos: '',
-    maleStyleNeg: '',
-    femaleStylePos: '',
-    femaleStyleNeg: '',
     avatarIsolateChatu8Style: true,
-    // v41.61 分档画风串 + 配置档案（成对）
-    styleSplitEnabled: true,
+    // 分档画风串 + 配置档案（女 / 男 / 其他）
     styleBindFem: { source: 'follow', preset: '', text: '', profileMode: 'follow', profileName: '' },
     styleBindMale: { source: 'follow', preset: '', text: '', profileMode: 'follow', profileName: '' },
     styleBindOther: { source: 'follow', preset: '', text: '', profileMode: 'follow', profileName: '' },
@@ -162,15 +164,11 @@
     stickerIsolateChatu8Neg: true,
     stickerSampler: 'follow',
     stickerScale: '',
-    stickerDisableVibe: true,
     stickerScrubAntiChibiNeg: true,
     stickerV5NativeAlpha: true,
-    stickerWhiteOutline: false,
     stickerChromaKey: false,
     avatarVibeMode: 'follow',
-    maleVibeMode: 'inherit',
-    femaleVibeMode: 'inherit',
-    stickerVibeMode: 'follow',
+    stickerVibeMode: 'off',
     photoVibeMode: 'follow',
     v45CrispPreset: true,
     avatarGenderLockGuard: true,
@@ -190,7 +188,6 @@
     photoIsolateChatu8Style: false,
 
     // 主角 (char) 封面兜底
-    useCardAvatarForMainChar: false, // 兼容旧字段
     mainCharFallbackMode: 'off',     // off | temp | fixed
     mainCharLooseMatch: true,
     mainCharAliases: '',
@@ -289,169 +286,91 @@
 
   function loadCfg() {
     try {
-      var legacyKeys = [
-        CFG_KEY,
-        'dq-univ-avatar-config-v40.54',
-        'dq-univ-avatar-config-v40.53',
-        'dq-univ-avatar-config-v40.52',
-        'dq-univ-avatar-config-v40.51',
-        'dq-univ-avatar-config-v40.50',
-        'dq-univ-avatar-config-v40.49',
-        'dq-univ-avatar-config-v40.48',
-        'dq-univ-avatar-config-v40.47',
-        'dq-univ-avatar-config-v40.46',
-        'dq-univ-avatar-config-v40.45',
-        'dq-univ-avatar-config-v40.44',
-        'dq-univ-avatar-config-v40.43',
-        'dq-univ-avatar-config-v40.42',
-        'dq-univ-avatar-config-v40.41',
-        'dq-univ-avatar-config-v40.40',
-        'dq-univ-avatar-config-v40.39',
-        'dq-univ-avatar-config-v40.38',
-        'dq-univ-avatar-config-v40.37',
-        'dq-univ-avatar-config-v40.36',
-        'dq-univ-avatar-config-v40.35',
-        'dq-univ-avatar-config-v40.34',
-        'dq-univ-avatar-config-v40.33',
-        'dq-univ-avatar-config-v40.32',
-        'dq-univ-avatar-config-v40.31',
-        'dq-univ-avatar-config-v40.30',
-        'dq-univ-avatar-config-v40.29',
-        'dq-univ-avatar-config-v40.28',
-        'dq-univ-avatar-config-v40.27',
-        'dq-univ-avatar-config-v40.26',
-        'dq-univ-avatar-config-v40.25',
-        'dq-univ-avatar-config-v40.24',
-        'dq-univ-avatar-config-v40.23',
-        'dq-univ-avatar-config-v40.22',
-        'dq-univ-avatar-config-v40.21',
-        'dq-univ-avatar-config-v40.20',
-        'dq-univ-avatar-config-v40.19',
-        'dq-univ-avatar-config-v40.18',
-        'dq-univ-avatar-config-v40.17',
-        'dq-univ-avatar-config-v40.16',
-        'dq-univ-avatar-config-v40.15',
-        'dq-univ-avatar-config-v40.14',
-        'dq-univ-avatar-config-v40.13',
-        'dq-univ-avatar-config-v40.12',
-        'dq-univ-avatar-config-v40.11',
-        'dq-univ-avatar-config-v40.10',
-        'dq-univ-avatar-config-v40.9',
-        'dq-univ-avatar-config-v40.8',
-        'dq-univ-avatar-config-v40.7',
-        'dq-univ-avatar-config-v40.6',
-        'dq-univ-avatar-config-v40.5',
-        'dq-univ-avatar-config-v40.4',
-        'dq-univ-avatar-config-v40.3',
-        'dq-univ-avatar-config-v40.2',
-        'dq-univ-avatar-config-v40.1',
-        'dq-univ-avatar-config-v40',
-        'dq-univ-avatar-config-v39.9',
-        'dq-univ-avatar-config-v38.4',
-        'dq-univ-avatar-config-v38.3',
-        'dq-univ-avatar-config-v38.2',
-        'dq-univ-avatar-config-v38.1',
-        'dq-univ-avatar-config-v39',
-        'dq-univ-avatar-config-v38',
-        'dq-univ-avatar-config-v37',
-        'dq-univ-avatar-config-v36',
-        'dq-univ-avatar-config-v35',
-        'dq-univ-avatar-config-v34',
-        'dq-univ-avatar-config-v33',
-        'dq-univ-avatar-config-v32',
-        'dq-univ-avatar-config-v31',
-        'dq-univ-avatar-config-v30',
-        'dq-univ-avatar-config-v29',
-        'dq-univ-avatar-config-v28',
-        'dq-univ-avatar-config-v27',
-        'dq-univ-avatar-config-v26',
-        'dq-univ-avatar-config-v25',
-        'dq-univ-avatar-config-v24',
-        'dq-univ-avatar-config-v23',
-        'dq-univ-avatar-config-v22',
-        'dq-univ-avatar-config-v21',
-        'dq-univ-avatar-config-v20',
-        'dq-univ-avatar-config-v19',
-        'dq-univ-avatar-config-v18',
-        'dq-univ-avatar-config-v17',
-        'dq-univ-avatar-config-v16',
-        'dq-univ-avatar-config-v15',
-        'dq-univ-avatar-config-v14',
-        'dq-univ-avatar-config-v13',
-        'dq-univ-avatar-config-v12',
-        'dq-univ-avatar-config-v11',
-        'dq-univ-avatar-config-v10',
-        'dq-univ-avatar-config-v9',
-        'dq-univ-avatar-config-v8',
-        'dq-univ-avatar-config-v7',
-        'dq-univ-avatar-config-v6',
-        'dq-univ-avatar-config-v5',
-        'dq-univ-avatar-config-v4',
-        'dq-univ-avatar-config-v3',
-        'dq-univ-avatar-config-v1'
-      ];
+      var ls = HOST_WIN.localStorage;
       var raw = null;
       var fromExact = false;
       var loadedFromKey = '';
-      if (HOST_WIN.localStorage) {
-        for (var i = 0; i < legacyKeys.length; i++) {
-          var v = HOST_WIN.localStorage.getItem(legacyKeys[i]);
-          if (v) {
-            raw = v;
-            fromExact = (i === 0);
-            loadedFromKey = legacyKeys[i];
-            break;
+      var legacyKeys = [];
+      if (ls) {
+        for (var ki0 = 0; ki0 < ls.length; ki0++) {
+          var kn0 = ls.key(ki0);
+          if (kn0 && /^dq-univ-avatar-config-v\d/i.test(kn0)) legacyKeys.push(kn0);
+        }
+        legacyKeys.sort(function (a, b) {
+          var ma = a.match(/v(\d+)(?:\.(\d+))?/i);
+          var mb = b.match(/v(\d+)(?:\.(\d+))?/i);
+          var va = ma ? (parseInt(ma[1], 10) * 1000 + parseInt(ma[2] || '0', 10)) : 0;
+          var vb = mb ? (parseInt(mb[1], 10) * 1000 + parseInt(mb[2] || '0', 10)) : 0;
+          return vb - va;
+        });
+        raw = ls.getItem(CFG_KEY);
+        if (raw) {
+          fromExact = true;
+          loadedFromKey = CFG_KEY;
+        } else {
+          for (var i = 0; i < legacyKeys.length; i++) {
+            var v = ls.getItem(legacyKeys[i]);
+            if (v) {
+              raw = v;
+              loadedFromKey = legacyKeys[i];
+              break;
+            }
           }
         }
       }
       if (raw) {
         var parsed = JSON.parse(raw);
         var mergedCfg = Object.assign({}, DEFAULT_CFG, parsed);
-    ['styleBindFem', 'styleBindMale', 'styleBindOther'].forEach(function (bk) {
-      var v = mergedCfg[bk];
-      var s = String((v && v.source) || 'follow').toLowerCase();
-      if (['follow', 'preset', 'text', 'off'].indexOf(s) < 0) s = 'follow';
-      mergedCfg[bk] = {
-        source: s,
-        preset: String((v && v.preset) || '').trim(),
-        text: String((v && v.text) || ''),
-        profileMode: (v && v.profileMode === 'custom') ? 'custom' : 'follow',
-        profileName: String((v && v.profileName) || '').trim()
-      };
-    });
-    if (mergedCfg.styleSplitEnabled === undefined) mergedCfg.styleSplitEnabled = true;
-    if (mergedCfg.avatarPureMode === undefined) mergedCfg.avatarPureMode = false;
-    if (mergedCfg.avatarKeepStyleRaw === undefined) mergedCfg.avatarKeepStyleRaw = true;
-    if (mergedCfg.avatarSizeFollowChatu8 === undefined) mergedCfg.avatarSizeFollowChatu8 = false;
+        ['styleBindFem', 'styleBindMale', 'styleBindOther'].forEach(function (bk) {
+          var bv = mergedCfg[bk];
+          var bs = String((bv && bv.source) || 'follow').toLowerCase();
+          if (['follow', 'preset', 'text', 'off'].indexOf(bs) < 0) bs = 'follow';
+          mergedCfg[bk] = {
+            source: bs,
+            preset: String((bv && bv.preset) || '').trim(),
+            text: String((bv && bv.text) || ''),
+            profileMode: (bv && bv.profileMode === 'custom') ? 'custom' : 'follow',
+            profileName: String((bv && bv.profileName) || '').trim()
+          };
+        });
+        if (mergedCfg.avatarPureMode === undefined) mergedCfg.avatarPureMode = false;
+        if (mergedCfg.avatarKeepStyleRaw === undefined) mergedCfg.avatarKeepStyleRaw = true;
+        if (mergedCfg.avatarSizeFollowChatu8 === undefined) mergedCfg.avatarSizeFollowChatu8 = false;
+        // 迁移旧版 stickerDisableVibe 开关到统一的 stickerVibeMode
+        if (parsed.stickerDisableVibe === true && (!parsed.stickerVibeMode || parsed.stickerVibeMode === 'follow')) {
+          mergedCfg.stickerVibeMode = 'off';
+        }
+        if (parsed.stickerDisableVibe === false && !parsed.stickerVibeMode) {
+          mergedCfg.stickerVibeMode = 'follow';
+        }
+        delete mergedCfg.stickerDisableVibe;
+        delete mergedCfg.stickerWhiteOutline;
+        delete mergedCfg.autoSceneOutfitFallback;
+        delete mergedCfg.useCardAvatarForMainChar;
+        delete mergedCfg.artistPresets;
+        delete mergedCfg.genderStyleAuto;
+        delete mergedCfg.maleStylePos;
+        delete mergedCfg.maleStyleNeg;
+        delete mergedCfg.femaleStylePos;
+        delete mergedCfg.femaleStyleNeg;
+        delete mergedCfg.maleVibeMode;
+        delete mergedCfg.femaleVibeMode;
+        delete mergedCfg.styleSplitEnabled;
         if (!fromExact) {
-          mergedCfg.autoSceneOutfitFallback = false;
           if (!mergedCfg.compressSize || parseInt(mergedCfg.compressSize, 10) <= 360) {
             mergedCfg.compressSize = 640;
           }
-          // 迁移旧版 useCardAvatarForMainChar 布尔开关到三态模式
           if (!parsed.mainCharFallbackMode && parsed.useCardAvatarForMainChar === true) {
             mergedCfg.mainCharFallbackMode = 'fixed';
           }
-          // 迁移旧版默认头像框/形状/倾斜：若仍为旧漫画预设，保持老用户视觉不变
           if (parsed.modalFollowTheme === false && !parsed.panelTheme) {
             mergedCfg.panelTheme = 'light';
           }
-          // 仅从 v40 / v40.1 升上来时关闭旧默认吸附；若用户在 v40.2 已手动开启则保留
-          if (loadedFromKey !== 'dq-univ-avatar-config-v40.2' && loadedFromKey !== 'dq-univ-avatar-config-v40.3' && loadedFromKey !== 'dq-univ-avatar-config-v40.4' && loadedFromKey !== 'dq-univ-avatar-config-v40.5' && loadedFromKey !== 'dq-univ-avatar-config-v40.6' && loadedFromKey !== 'dq-univ-avatar-config-v40.7' && loadedFromKey !== 'dq-univ-avatar-config-v40.8' && loadedFromKey !== 'dq-univ-avatar-config-v40.9' && loadedFromKey !== 'dq-univ-avatar-config-v40.10' && loadedFromKey !== 'dq-univ-avatar-config-v40.11' && loadedFromKey !== 'dq-univ-avatar-config-v40.12' && loadedFromKey !== 'dq-univ-avatar-config-v40.13' && loadedFromKey !== 'dq-univ-avatar-config-v40.14' && loadedFromKey !== 'dq-univ-avatar-config-v40.15' && loadedFromKey !== 'dq-univ-avatar-config-v40.16' && loadedFromKey !== 'dq-univ-avatar-config-v40.17' && loadedFromKey !== 'dq-univ-avatar-config-v40.18' && loadedFromKey !== 'dq-univ-avatar-config-v40.19' && loadedFromKey !== 'dq-univ-avatar-config-v40.20' && loadedFromKey !== 'dq-univ-avatar-config-v40.21' && loadedFromKey !== 'dq-univ-avatar-config-v40.22' && loadedFromKey !== 'dq-univ-avatar-config-v40.23' && loadedFromKey !== 'dq-univ-avatar-config-v40.24' && loadedFromKey !== 'dq-univ-avatar-config-v40.25' && loadedFromKey !== 'dq-univ-avatar-config-v40.26' && loadedFromKey !== 'dq-univ-avatar-config-v40.27' && loadedFromKey !== 'dq-univ-avatar-config-v40.28' && loadedFromKey !== 'dq-univ-avatar-config-v40.29' && loadedFromKey !== 'dq-univ-avatar-config-v40.30') {
+          if (!loadedFromKey || loadedFromKey === 'dq-univ-avatar-config-v40' || loadedFromKey === 'dq-univ-avatar-config-v40.1') {
             mergedCfg.fabSnapEdge = false;
-          }
-          // 升级旧版默认表情包风格词（用户自己改过的保留不动）
-          if (parsed.stickerStyleTags === 'chibi, cute sticker, expressive reaction, simple white background, clean lineart, single character, upper body, vibrant flat colors, centered' ||
-              parsed.stickerStyleTags === '2.0::chibi, super deformed, 2-head-tall, cute die-cut sticker::, 1.8::pure white background, simple background, solid white backdrop::, white sticker outline, clean crisp lineart, expressive face, vibrant flat cel shading, centered, single character' ||
-              parsed.stickerStyleTags === '2.0::chibi, super deformed, 2-head-tall, cute anime emote sticker::, 1.8::pure white background, simple background, solid white backdrop::, clean crisp lineart, expressive face, vibrant flat cel shading, centered, single character') {
-            mergedCfg.stickerStyleTags = DEFAULT_CFG.stickerStyleTags;
           }
           if (!parsed.stickerCacheSize || parseInt(parsed.stickerCacheSize, 10) < 640) {
             mergedCfg.stickerCacheSize = DEFAULT_CFG.stickerCacheSize;
-          }
-          if (parsed.stickerWidth === 768 && parsed.stickerHeight === 768) {
-            mergedCfg.stickerWidth = 832;
-            mergedCfg.stickerHeight = 832;
           }
           if (parsed.stickerChromaKey === true && !parsed._chromaKeyOptInV4091) {
             mergedCfg.stickerChromaKey = false;
@@ -477,12 +396,7 @@
             dark: Object.assign({}, mergedCfg.themeCustom.dark || {})
           };
         }
-        if (mergedCfg.styleSuffix === 'solo, upper body, portrait, face focus, looking at viewer, simple background') {
-          mergedCfg.styleSuffix = DEFAULT_CFG.styleSuffix;
-        }
-        if (HOST_WIN.localStorage) {
-          var ls = HOST_WIN.localStorage;
-          // 清理旧键前，若当前配置中悬浮球图标/玩家头像/自定义气泡等为空，先从旧版本配置中自动抢救保留
+        if (ls) {
           try {
             var needRescueFab = !(mergedCfg.fabIcon && String(mergedCfg.fabIcon).trim());
             var needRescuePlayer = !(mergedCfg.playerAvatarCustom && String(mergedCfg.playerAvatarCustom).trim());
@@ -508,22 +422,11 @@
               }
             }
           } catch (e) {}
-          var purgeOldCfgKeys = function (keepKey) {
-            try {
-              var toDel = [];
-              for (var ki = 0; ki < ls.length; ki++) {
-                var kName = ls.key(ki);
-                if (kName && kName !== CFG_KEY && kName !== keepKey && /^dq-univ-avatar-config-v\d/i.test(kName)) {
-                  toDel.push(kName);
-                }
-              }
-              for (var di = 0; di < toDel.length; di++) {
-                try { ls.removeItem(toDel[di]); } catch (e) {}
-              }
-            } catch (e) {}
-          };
-          // 先清理除当前来源键之外的所有历史版本配置，立即释放 localStorage 空间防 QuotaExceededError
-          purgeOldCfgKeys(loadedFromKey);
+          for (var di = 0; di < legacyKeys.length; di++) {
+            if (legacyKeys[di] && legacyKeys[di] !== CFG_KEY && legacyKeys[di] !== loadedFromKey) {
+              try { ls.removeItem(legacyKeys[di]); } catch (e) {}
+            }
+          }
           var wroteCurrent = fromExact;
           if (!fromExact) {
             try {
@@ -531,7 +434,6 @@
               wroteCurrent = true;
             } catch (e) {}
           }
-          // 确认新稳定键已写入后，再删除最后一个旧来源键，彻底只留 1 份配置
           if (wroteCurrent && loadedFromKey && loadedFromKey !== CFG_KEY) {
             try { ls.removeItem(loadedFromKey); } catch (e) {}
           }
@@ -5078,7 +4980,7 @@
       photoSteps: CFG.photoSteps || 28,
       photoIsolateChatu8Style: !!CFG.photoIsolateChatu8Style,
       stickerIsolateChatu8Style: CFG.stickerIsolateChatu8Style !== false,
-      stickerDisableVibe: CFG.stickerDisableVibe !== false,
+      stickerVibeMode: CFG.stickerVibeMode || 'off',
       stickerScrubAntiChibiNeg: CFG.stickerScrubAntiChibiNeg !== false,
       stickerV5NativeAlpha: CFG.stickerV5NativeAlpha !== false,
       hasPendingCrashBackup: hasBak,
@@ -5243,13 +5145,6 @@
   function resolveAvatarVibeMode(name, basePrompt, scopeHint) {
     var charVibe = getCharacterVibeOverride(name, scopeHint);
     if (charVibe) return charVibe;
-    var gender = detectCharacterGenderForStyle(basePrompt);
-    if (gender === 'male' && CFG.maleVibeMode && CFG.maleVibeMode !== 'inherit') {
-      return CFG.maleVibeMode;
-    }
-    if (gender === 'female' && CFG.femaleVibeMode && CFG.femaleVibeMode !== 'inherit') {
-      return CFG.femaleVibeMode;
-    }
     return CFG.avatarVibeMode || 'follow';
   }
 
@@ -5987,16 +5882,17 @@
     '角色开口说话时，使用下方轻量对白排版协议（仅控制前端显示，适用于现代/古风/修仙/奇幻/科幻等任意世界观，正文称谓与文风完全遵循当前设定）：',
     '',
     '1. 角色对白（独立成行）',
-    '- 格式：【角色名#情绪】台词（有情绪起伏时务必带 #情绪；仅完全平淡陈述时可简写为【角色名】台词）',
-    '- 情绪标签保持 2~4 字简写（如：开心/微笑/挑眉/生气/悲伤/害羞/惊讶/冷静/无奈），不要把长动作描写塞进 # 后。',
+    '- 格式：【角色名#情绪】台词（有情绪或神态变化时务必带 #情绪；仅完全平淡陈述时可简写为【角色名】台词）',
+    '- 情绪标签保持 2~4 字简写（如：开心/微笑/温和/冷静/沉思/挑眉/生气/悲伤/害羞/惊讶），不要把长动作描写塞进 # 后。',
     '- 玩家对白：如剧情需要输出玩家台词，固定使用【{{user}}】或【玩家】，勿改用“你/少年”等泛称。',
     '- 称呼区分原则：同一张脸固定用同一个名号，勿反复换尊称/昵称以免重复生图；仅在易容/化名/变身等明显不同外貌形态时，改用【当前外显名】。',
     '- 纯旁白、动作、神态与环境描写正常分段书写；每句对白独占一行，勿在【】外再套引号。',
     '',
-    '2. 换装与顺延继承（仅同脸换衣时写一次）',
-    '- 格式：【角色名@上半身服装#情绪】台词，或单独一行【换装:角色名|上半身服装】。',
-    '- 服装用简洁中文写清上半身服饰与配色材质，同一套衣服勿换近义词重复写，以免衣柜产生重复套装。',
-    '- 后续句子与楼层省略 @，脚本自动继承当前服装；换回默认着装时写一次【角色名@原装】。',
+    '2. 衣着外观标记与顺延继承',
+    '- 格式：【角色名@当前上半身衣着#情绪】台词，或单独一行【换装:角色名|当前上半身衣着】。',
+    '- 触发时机：① 某角色在本轮首次开口登场时写一次当前上半身穿着；② 衣着或外显状态与此前明显不同时（如换新衣、卸甲、衣衫凌乱/敞怀、淋湿、战损破损/沾血等）写一次最新状态；',
+    '- 同一连续状态下后续句子与楼层省略 @，脚本会自动继承当前着装；恢复日常原本着装时写一次【角色名@原装】。',
+    '- 服装用简洁中文写清上半身服饰、配色与状态，同一套无变化时勿换近义词重复写。',
     '',
     '3. 原创/冷门/龙套角色外貌声明（仅首次出场写一次，知名同人角色可省略）',
     '- 【头像:角色名|1girl/1boy, 年龄/性别特征, 发色发型, 瞳色, 固定面部特征, 默认上半身服装】（角色名须与发言名完全一致，勿多加头衔前缀；龙套角色开口也务必标明 1girl 或 1boy 以区分男女）',
@@ -6012,16 +5908,17 @@
     '角色开口说话时，使用下方轻量对白排版协议（仅控制前端显示，适用于现代/古风/修仙/奇幻/科幻等任意世界观，正文称谓与文风完全遵循当前设定）：',
     '',
     '1. 角色对白（独立成行）',
-    '- 格式：【角色名#情绪】台词（有情绪起伏时务必带 #情绪；仅完全平淡陈述时可简写为【角色名】台词）',
-    '- 情绪标签保持 2~4 字简写（如：开心/微笑/挑眉/生气/悲伤/害羞/惊讶/冷静/无奈），不要把长动作描写塞进 # 后。',
+    '- 格式：【角色名#情绪】台词（有情绪或神态变化时务必带 #情绪；仅完全平淡陈述时可简写为【角色名】台词）',
+    '- 情绪标签保持 2~4 字简写（如：开心/微笑/温和/冷静/沉思/挑眉/生气/悲伤/害羞/惊讶），不要把长动作描写塞进 # 后。',
     '- 玩家对白：如剧情需要输出玩家台词，固定使用【{{user}}】或【玩家】，勿改用“你/少年”等泛称。',
     '- 称呼区分原则：同一张脸固定用同一个名号，勿反复换尊称/昵称以免重复生图；仅在易容/化名/变身等明显不同外貌形态时，改用【当前外显名】。',
     '- 纯旁白、动作、神态与环境描写正常分段书写；每句对白独占一行，勿在【】外再套引号。',
     '',
-    '2. 换装与顺延继承（仅同脸换衣时写一次）',
-    '- 格式：【角色名@中文衣名|英文上半身tag#情绪】台词，或单独一行【换装:角色名|中文衣名|英文上半身tag】（如 玄黑金纹道袍|black hanfu, gold trim）。',
-    '- 同一套衣服勿换近义词重复写，以免衣柜产生重复套装。',
-    '- 后续句子与楼层省略 @，脚本自动继承当前服装；换回默认着装时写一次【角色名@原装】。',
+    '2. 衣着外观标记与顺延继承',
+    '- 格式：【角色名@中文衣名|英文上半身tag#情绪】台词，或单独一行【换装:角色名|中文衣名|英文上半身tag】（如 玄黑金纹道袍|black hanfu, gold trim；战损沾血则加 torn clothes, bloodstain）。',
+    '- 触发时机：① 某角色在本轮首次开口登场时写一次当前上半身穿着；② 衣着或外显状态与此前明显不同时（如换新衣、卸甲、衣衫凌乱、淋湿、战损沾血等）写一次最新状态；',
+    '- 同一连续状态下后续句子与楼层省略 @，脚本会自动继承当前着装；恢复原本着装时写一次【角色名@原装】。',
+    '- 同一套无变化时勿换近义词重复写，以免衣柜产生重复套装。',
     '',
     '3. 原创/冷门/龙套角色外貌声明（仅首次出场写一次，知名同人角色可省略）',
     '- 【头像:角色名|1girl/1boy, 年龄/性别特征, 发色发型, 瞳色, 固定面部特征, 默认上半身服装】（角色名须与发言名完全一致，勿多加头衔前缀；龙套角色开口也务必标明 1girl 或 1boy 以区分男女）',
@@ -6034,13 +5931,13 @@
 
   var WORLDBOOK_RICH_PROMPT = [
     '<dialogue_rich_media_protocol>',
-    '以下方括号标签仅为前端交互卡片的排版语法，本身不代表现代手机。仅当剧情出现远程传讯、隔空互动、表情包、展示画面/物品或轻松日常时，按需在【角色名】台词内自然穿插（每轮克制 0~2 个；严肃剧情、纯面对面或无合适契机时直接省略）：',
+    '以下方括号标签仅为前端交互卡片与演出配图的排版语法，本身不代表现代手机。按剧情氛围在【角色名】台词内自然穿插（每轮 0~2 个；强紧张生死厮杀时可省略）：',
     '',
-    '【防出戏铁律】所有卡片内容、语气、时间与货币单位必须严格贴合当前世界观（现代=手机/通讯软件；修仙古风=传音玉简/飞符/灵石/银两；西幻异世界=念话/魔法水晶/金币；科幻=终端/信用点）。非现代背景严禁在正文里凭空出现“手机、微信、发红包、扫码”等违和现代词。',
+    '【防出戏铁律】所有卡片内容、语气、时间与货币单位必须严格贴合当前世界观（现代=手机/通讯软件；修仙古风=传音玉简/飞符/留影石/水镜/灵石/银两；西幻异世界=念话/魔法水晶/金币；科幻=终端/信用点）。非现代背景严禁在正文里凭空出现“手机、微信、发红包、扫码”等违和现代词。',
     '',
-    '- 语音 / 传音留声：[语音:时长|内容]（如 [语音:9"|刚安顿好，勿念]；古风/奇幻可作传音玉简、留声贝、念话）',
-    '- 表情 / Q版贴纸：[表情包:英文动作情绪|简短中文配文]　或　[表情包:中文情绪]（可直接跟在台词同一行，前端会自动无框浮在下方；只需写动作情绪如 shivering|瑟瑟发抖，勿塞入角色外貌词）',
-    '- 画面 / 留影 / 画片：[照片:英文生图词|中文简述]（现代为拍照，古风/奇幻可作留影石、水镜、画片；纯风景/静物请只写景物英文词，勿写人名或 1girl/1boy）',
+    '- 表情 / Q版贴纸（全题材通用，面对面互动也可用）：[表情包:英文动作情绪|简短中文配文] 或 [表情包:中文情绪]（跟在台词同一行，前端会无框浮在气泡旁增强互动演出感；角色出现傲娇、惊慌、得意、吐槽、撒娇、害羞、无语等情绪反应时即可自然带 1 个；只写动作情绪如 shivering|瑟瑟发抖，勿塞入角色外貌词）',
+    '- 画面 / 留影 / 画片（全题材通用）：[照片:英文生图词|中文简述]（现代为拍照，古风/奇幻可作留影石、水镜术、绘卷、风景空镜或重要名场面/物件定格，不必等用手机时才写；纯风景/静物只写景物英文词，勿写人名或 1girl/1boy）',
+    '- 语音 / 传音留声：[语音:时长|内容]（如 [语音:9"|刚安顿好，勿念]；古风/奇幻对应传音玉简、留声贝、念话）',
     '- 引用回应（放台词开头）：[引用:对方原话] 回复内容',
     '- 撤回 / 欲言又止：[撤回:原本想说又收回的话]（传讯收回、临时掐断传音或咽回的话）',
     '- 赠礼 / 礼封：[红包:寄语]（现代红包、古风锦囊/赏封/喜封、异世界礼袋）',
@@ -7167,14 +7064,26 @@
   }
 
   /* ===================== st-chatu8-dna (角色DNA档案库) 自动联动 ===================== */
-  var DNA_CORE_PORTRAIT_FIELDS = [
-    '发色', '发色细节', '前发/刘海', '主发型', '发长', '当前发型', '发饰',
-    '瞳色', '眼型', '特殊瞳孔/巩膜', '脸型', '眉毛', '面部印象',
-    '永久面部标记及位置', '肤色', '非人部位', '固定妆容/面部彩绘'
+  /* v41.75：档案库 v4 起把 核心DNA / 服装DNA / 外貌串 / 服装串 拆成 头部 / 上半身 / 下半身 三份。
+     头像外貌只取 头部DNA，服装取 上半身服装；
+     老字段（核心DNA / 服装DNA / 外貌串 / 服装串）只做兜底，老档案照样能用。 */
+  var DNA_HEAD_PORTRAIT_FIELDS = [   // 头部DNA：24 个字段 + 当前发型
+    '发色', '发色细节', '前发/刘海', '主发型', '发长', '鬓发', '顶部/后部特征', '发质', '发饰',
+    '瞳色', '眼型', '特殊瞳孔', '脸型', '脸部轮廓细节', '眉毛', '睫毛', '鼻型', '唇型', '面部印象',
+    '永久面部标记', '肤色', '年龄', '非人部位', '固定妆容', '当前发型'
   ];
-  var DNA_OUTFIT_PORTRAIT_SLOTS = [
-    '上身外层', '上身内层', '连体', '贴身内层上装', '头部', '颈部', '眼部', '耳部', '妆容', '唇妆'
+  var DNA_LEGACY_CORE_PORTRAIT_FIELDS = [  // 老档案的核心DNA 槽位，仅兜底用
+    '发色', '前发/刘海', '主发型', '发长', '当前发型', '发饰',
+    '瞳色', '眼型', '特殊瞳孔', '脸型', '眉毛', '面部印象',
+    '永久面部标记', '肤色', '非人部位', '固定妆容'
   ];
+  var DNA_OUTFIT_PORTRAIT_SLOTS = [  // 上半身服装：11 个槽位（旧的「贴身内层上装」留着兜老档案）
+    '妆容', '唇妆', '内衣上身', '上身内层', '上身外层', '连体', '头部', '颈部',
+    '手腕手部', '眼部', '耳部', '贴身内层上装'
+  ];
+  var DNA_EXTRA_SLOT = '补充外貌';
+  var DNA_EXTRA_CLOTH_SLOT = '补充服装';
+  DNA_OUTFIT_PORTRAIT_SLOTS.push(DNA_EXTRA_CLOTH_SLOT);
 
   function getDnaExtensionData() {
     var wins = [HOST_WIN, window];
@@ -7201,6 +7110,28 @@
     return true;
   }
 
+  /* 按候选名依次取值（新版字段名 / 别名 / 旧字段名都能命中），取第一个有意义的字符串 */
+  function pickDnaField(profile, names) {
+    if (!profile || typeof profile !== 'object' || !names) return '';
+    for (var i = 0; i < names.length; i++) {
+      var v = profile[names[i]];
+      if (typeof v === 'string' && isMeaningfulDnaVal(v)) return v;
+    }
+    return '';
+  }
+
+  /* 角色卡文件名 → 系列名（去扩展名、去尾部版本号）。例：《道渊》v5.5.7.png → 《道渊》，
+     用于角色卡升级换了文件名（v5.5.7 → v5.6）后 DNA 档案还在旧桶里、按当前卡名找不到时兜底。 */
+  function dnaCardFamilyKey(cardOrBucketKey) {
+    var s = String(cardOrBucketKey || '');
+    var cut = s.indexOf('::');
+    if (cut >= 0) s = s.slice(0, cut);
+    s = s.trim();
+    s = s.replace(/\.[A-Za-z0-9]{2,8}$/, '');
+    s = s.replace(/[\s\-_（(]*[vV]?\d+(?:\.\d+)*[\s）)]*$/, '');
+    return s.trim();
+  }
+
   function parseDnaBraceBlock(blockStr, allowedFields, isOutfitSlot) {
     if (!blockStr || typeof blockStr !== 'string') return '';
     var parts = [];
@@ -7216,10 +7147,16 @@
         if (!ok) continue;
       }
       if (isOutfitSlot) {
+        // 写回专用槽（补充服装）保留原文，中文服装词交给下游 resolveOutfitForPrompt 翻译；
+        // 其余正式槽位的值规则是纯英文，含中文的（same as 连体 之类）跳过。
+        var isExtraClothSlot = field.indexOf(DNA_EXTRA_CLOTH_SLOT) >= 0;
         var segs = val.split('|').map(function (s) {
           var idx = s.indexOf(':');
           var rawV = idx >= 0 ? s.slice(idx + 1).trim() : s.trim();
-          return isMeaningfulDnaVal(rawV) ? rawV : '';
+          if (!isMeaningfulDnaVal(rawV)) return '';
+          if (/^same as\b/i.test(rawV)) return '';      // 「same as 连体 / same as initial」这类等价标记不是 tag
+          if (!isExtraClothSlot && /[\u4e00-\u9fa5]/.test(rawV)) return '';
+          return rawV;
         }).filter(Boolean);
         if (segs.length) {
           var joined = segs.join(' ');
@@ -7230,6 +7167,7 @@
         val.split(/[,，]+/).forEach(function (t) {
           var clean = t.trim();
           if (!isMeaningfulDnaVal(clean)) return;
+          if (/^same as\b/i.test(clean)) return; // 当前发型{same as initial} 之类的等价标记不进提示词
           var k = clean.toLowerCase();
           if (!seen[k]) { seen[k] = true; parts.push(clean); }
         });
@@ -7240,7 +7178,7 @@
 
   function extractDnaVisualTraitsFromChinese(profile, existingStr) {
     if (!profile || typeof profile !== 'object') return [];
-    var skipKeyRe = /(服装|衣着|装扮|穿搭|性格|人设|背景|经历|关系|记忆|好感|台词|口癖|能力|技能|职业|身份|备注|同人标签|ip|外貌串|服装串|核心DNA|服装DNA|本名|姓名|别称|别名|昵称)/i;
+    var skipKeyRe = /(服装|衣着|装扮|穿搭|性格|人设|背景|经历|关系|记忆|好感|台词|口癖|能力|技能|职业|身份|备注|同人标签|ip|外貌串|服装串|核心DNA|服装DNA|头部DNA|上半身DNA|下半身DNA|本名|姓名|别称|别名|昵称)/i;
     var appKeyRe = /(外貌|外观|形象|长相|相貌|种族|物种|亚人|特征|设定|描述|简介|发|耳|角|尾)/;
     var cnChunks = [];
     Object.keys(profile).forEach(function (k) {
@@ -7390,20 +7328,30 @@
       return s.replace(/[;；]+/g, ', ').replace(/,\s*,+/g, ', ').replace(/^[,\s]+|[,\s]+$/g, '');
     }
 
-    var hasFlatApp = !!(profile['外貌串'] && isMeaningfulDnaVal(profile['外貌串']));
-    var rawApp = hasFlatApp ? String(profile['外貌串']) : String(profile['核心DNA'] || '');
-    if (rawApp && isMeaningfulDnaVal(rawApp)) {
-      if (rawApp.indexOf('{') >= 0 && rawApp.indexOf('}') >= 0) {
-        addPart(parseDnaBraceBlock(rawApp, DNA_CORE_PORTRAIT_FIELDS, false));
-      } else {
-        addPart(cleanDnaFlatStr(rawApp));
+    // ===== 外貌：档案库 v4 起只读 头部DNA；老档案再兜底 外貌串 / 核心DNA =====
+    var headDnaRaw = pickDnaField(profile, ['头部DNA', '头部dna', 'head_dna', 'headDNA', '面部DNA']);
+    var flatAppRaw = pickDnaField(profile, ['外貌串', '外貌提示词', '外貌prompt', 'appearance_prompt', 'appearanceprompt', DNA_EXTRA_SLOT]);
+    var coreDnaRaw = pickDnaField(profile, ['核心DNA', '核心dna', 'core_dna', '核心基因']);
+
+    // 花括号槽位串 → 按白名单挑字段；不是花括号格式的（老档案的纯英文串）直接清洗后收下
+    function addSplitDna(raw, fields) {
+      if (!raw) return;
+      var sRaw = String(raw);
+      if (sRaw.indexOf('{') >= 0 && sRaw.indexOf('}') >= 0) {
+        var got = parseDnaBraceBlock(sRaw, fields, false);
+        if (got) addPart(got);
+        return;
       }
+      addPart(cleanDnaFlatStr(sRaw));
     }
 
-    // 即使存在外貌串，也补读核心DNA中的「非人部位」槽位，防止外貌串漏掉兽耳/犄角
-    if (hasFlatApp && profile['核心DNA'] && typeof profile['核心DNA'] === 'string' && profile['核心DNA'].indexOf('{') >= 0) {
-      var nonHumanExtra = parseDnaBraceBlock(profile['核心DNA'], ['非人部位', '种族', '兽耳', '发长'], false);
-      if (nonHumanExtra) addPart(nonHumanExtra);
+    if (headDnaRaw) {
+      // 只取头部DNA：脸/发/瞳/面部标记/兽耳都在这一栏，体型身形不进提示词
+      addSplitDna(headDnaRaw, DNA_HEAD_PORTRAIT_FIELDS.concat([DNA_EXTRA_SLOT]));
+    } else if (flatAppRaw) {
+      addSplitDna(flatAppRaw, DNA_HEAD_PORTRAIT_FIELDS);
+    } else if (coreDnaRaw) {
+      addSplitDna(coreDnaRaw, DNA_LEGACY_CORE_PORTRAIT_FIELDS);
     }
 
     // 从中文外貌描述补全 DNA 英文串漏掉的兽耳/尖耳/犄角/发长等高辨识度特征
@@ -7422,21 +7370,33 @@
       }
     }
 
+    // ===== 服装：档案库 v4 起读 上半身服装；老档案再兜底 服装串 / 服装DNA =====
     var outfitPrompt = '';
-    var rawCloth = (profile['服装串'] && isMeaningfulDnaVal(profile['服装串'])) ? String(profile['服装串']) : String(profile['服装DNA'] || '');
-    if (rawCloth && isMeaningfulDnaVal(rawCloth)) {
-      if (rawCloth.indexOf('{') >= 0 && rawCloth.indexOf('}') >= 0) {
-        outfitPrompt = parseDnaBraceBlock(rawCloth, DNA_OUTFIT_PORTRAIT_SLOTS, true);
-      } else {
-        outfitPrompt = cleanDnaFlatStr(rawCloth);
-      }
-    }
-
     var outfitUpperPrompt = '';
-    try {
-      var rawClothDna = String(profile['服装DNA'] || '');
-      if (rawClothDna.indexOf('{') >= 0) outfitUpperPrompt = parseDnaBraceBlock(rawClothDna, DNA_OUTFIT_PORTRAIT_SLOTS, true);
-    } catch (e) {}
+    var upperClothRaw = pickDnaField(profile, ['上半身服装', '上半身衣物', '上装', 'upper_clothing', 'upper_outfit']);
+    var flatClothRaw = pickDnaField(profile, ['服装串', '服装提示词', '服装prompt', 'outfit_prompt', 'outfitprompt', DNA_EXTRA_CLOTH_SLOT]);
+    var clothDnaRaw = pickDnaField(profile, ['服装DNA', '服装dna', 'clothing_dna', '服饰DNA', '衣物DNA']);
+
+    if (upperClothRaw) {
+      // 上半身服装本身就是 11 个上半身槽位，不用再滤下半身；解析不出（全 none）就退回清洗后的原文
+      if (upperClothRaw.indexOf('{') >= 0 && upperClothRaw.indexOf('}') >= 0) {
+        outfitPrompt = parseDnaBraceBlock(upperClothRaw, DNA_OUTFIT_PORTRAIT_SLOTS, true) || '';
+      }
+      if (!outfitPrompt) outfitPrompt = cleanDnaFlatStr(upperClothRaw);
+      outfitUpperPrompt = outfitPrompt;
+    } else {
+      var rawCloth = flatClothRaw || clothDnaRaw;
+      if (rawCloth && isMeaningfulDnaVal(rawCloth)) {
+        if (rawCloth.indexOf('{') >= 0 && rawCloth.indexOf('}') >= 0) {
+          outfitPrompt = parseDnaBraceBlock(rawCloth, DNA_OUTFIT_PORTRAIT_SLOTS, true);
+        } else {
+          outfitPrompt = cleanDnaFlatStr(rawCloth);
+        }
+      }
+      try {
+        if (clothDnaRaw && clothDnaRaw.indexOf('{') >= 0) outfitUpperPrompt = parseDnaBraceBlock(clothDnaRaw, DNA_OUTFIT_PORTRAIT_SLOTS, true);
+      } catch (e) {}
+    }
     var basePrompt = baseParts.join(', ');
     if (!basePrompt && !outfitPrompt) return null;
     return {
@@ -7480,6 +7440,13 @@
     Object.keys(records).forEach(function (rk) {
       if (baseCardKey && rk.indexOf(baseCardKey + '::') === 0) pushBucket(rk, '同卡其他聊天', 220);
     });
+    // v41.77：同系列角色卡（文件名去掉版本号后同名）的桶也一并扫，卡升级换文件后老 DNA 仍能用
+    var curFamilyKey = dnaCardFamilyKey(baseCardKey);
+    if (curFamilyKey) {
+      Object.keys(records).forEach(function (rk) {
+        if (dnaCardFamilyKey(rk) === curFamilyKey) pushBucket(rk, '同系列角色卡', 170);
+      });
+    }
     pushBucket('__shared__', '共享档案库', 180);
     if (includeAllBuckets) {
       Object.keys(records).forEach(function (rk) {
@@ -8323,11 +8290,13 @@
     var bestProfile = null;
     var bestScore = -1;
 
-    for (var b = 0; b < bucketKeys.length; b++) {
-      var recBox = records[bucketKeys[b]];
-      if (!recBox || !recBox.entries || typeof recBox.entries !== 'object') continue;
+    function findDnaProfileInBucket(bk, baseScore) {
+      var recBox = records[bk];
+      if (!recBox || !recBox.entries || typeof recBox.entries !== 'object') return null;
       var entries = recBox.entries;
       var eKeys = Object.keys(entries);
+      var hit = null;
+      var hitScore = -1;
       for (var i = 0; i < eKeys.length; i++) {
         var ek = eKeys[i];
         var prof = entries[ek];
@@ -8351,13 +8320,38 @@
                       aliases.some(function (a) { return normCharCompare(a) === qNorm; });
         if (!matched) continue;
 
-        var score = (bucketKeys.length - b) * 100 + (isActiveForm ? 500 : 200);
-        if (score > bestScore) {
-          bestScore = score;
-          bestProfile = prof;
+        var score = baseScore + (isActiveForm ? 500 : 200);
+        if (score > hitScore || (score === hitScore && hit)) {
+          hitScore = score;
+          hit = prof;
         }
       }
-      if (bestProfile) break;
+      return hit;
+    }
+
+    for (var b = 0; b < bucketKeys.length; b++) {
+      var hitP = findDnaProfileInBucket(bucketKeys[b], (bucketKeys.length - b) * 100);
+      if (hitP) { bestProfile = hitP; break; }
+    }
+
+    // v41.77：角色卡升级换了文件（如 《道渊》v5.5.7.png → 《道渊》v5.6.png）后，
+    // DNA 档案还在旧卡名的桶里，按当前卡名找不到 → 兜底扫「同系列角色卡」的桶（去版本号后同名）。
+    if (!bestProfile) {
+      var curFamily = dnaCardFamilyKey(baseCardKey);
+      if (curFamily) {
+        var famBuckets = Object.keys(records).filter(function (rk) {
+          return bucketKeys.indexOf(rk) < 0 && dnaCardFamilyKey(rk) === curFamily;
+        });
+        famBuckets.sort(function (a, b2) {
+          var ra = records[a] || {};
+          var rb = records[b2] || {};
+          return Number(rb.updatedAt || rb.lastUpdated || rb.ts || rb.time || 0) - Number(ra.updatedAt || ra.lastUpdated || ra.ts || ra.time || 0);
+        });
+        for (var fb = 0; fb < famBuckets.length && !bestProfile; fb++) {
+          var famHit = findDnaProfileInBucket(famBuckets[fb], 0);
+          if (famHit) bestProfile = famHit;
+        }
+      }
     }
 
     if (!bestProfile) return null;
@@ -8498,15 +8492,45 @@
       return { ok: false, error: 'DNA 档案库中未找到「' + charName + '」的现有档案（请先在 DNA 插件建档）' };
     }
 
-    if (cleanBase) targetProf['外貌串'] = '这是生图的外貌提示词：' + cleanBase;
-    if (cleanOutfit) targetProf['服装串'] = '这是生图的服装提示词：' + cleanOutfit;
+    // 档案库 v4 起没有外貌串/服装串这两栏：写回改成往 头部DNA 与 上半身服装 里
+    // 追加一个专用槽位「补充外貌 / 补充服装」，档案库详情页能看见、头像脚本也能再读回来。
+    function mergeDnaExtraSlot(prof, field, slot, value) {
+      var cur = String(prof[field] || '').trim();
+      var piece = slot + '{' + value + '}';
+      var re = new RegExp(slot + '\\s*\\{[^}]*\\}', 'g');
+      if (re.test(cur)) { prof[field] = cur.replace(re, piece); return; }
+      prof[field] = cur ? (cur.replace(/[\s;；]+$/, '') + '; ' + piece) : piece;
+    }
+
+    var hasHeadDna = !!pickDnaField(targetProf, ['头部DNA', '头部dna', 'head_dna', 'headDNA']);
+    var hasUpperCloth = !!(targetProf['上半身服装'] || targetProf['上半身衣物'] || targetProf['上装']);
+    var usedFields = [];
+    if (cleanBase) {
+      if (hasHeadDna) {
+        mergeDnaExtraSlot(targetProf, '头部DNA', DNA_EXTRA_SLOT, cleanBase);
+        usedFields.push('头部DNA');
+      } else {
+        targetProf['外貌串'] = '这是生图的外貌提示词：' + cleanBase;
+        usedFields.push('外貌串');
+      }
+    }
+    if (cleanOutfit) {
+      if (hasUpperCloth) {
+        mergeDnaExtraSlot(targetProf, '上半身服装', DNA_EXTRA_CLOTH_SLOT, cleanOutfit);
+        usedFields.push('上半身服装');
+      } else {
+        targetProf['服装串'] = '这是生图的服装提示词：' + cleanOutfit;
+        usedFields.push('服装串');
+      }
+    }
     triggerHostSettingsSave(ctx);
     return {
       ok: true,
       entryKey: targetKey,
       bucket: targetBucket,
       updatedBase: !!cleanBase,
-      updatedOutfit: !!cleanOutfit
+      updatedOutfit: !!cleanOutfit,
+      fields: usedFields
     };
   }
 
@@ -8794,7 +8818,7 @@
   function stripConflictingExpressionTags(basePrompt) {
     if (!basePrompt) return '';
     return basePrompt
-      .replace(/,?\s*\b(calm|aloof|neutral|smiling|smile|angry|sad|blush|shy|surprised|smirk|cheerful|serious|warm|cold)\s*(expression|smile|face)?\b/gi, '')
+      .replace(/,?\s*\b(?:calm|aloof|neutral|expressionless|emotionless|stoic|indifferent|poker\s*face|blank\s*stare|gentle|soft|light|warm|cold|stern|fierce|playful|melancholic|bored|annoyed|smiling|smile|grin|smug|frown|furrowed\s*brows|pout|scowl|angry|sad|blush|blushing|shy|surprised|smirk|cheerful|serious|tears|crying|wide\s*eyes|parted\s*lips)(?:\s+(?:expression|smile|face|eyes|stare))?\b/gi, '')
       .replace(/,\s*,+/g, ',')
       .replace(/^[\s,]+|[\s,]+$/g, '');
   }
@@ -8828,86 +8852,6 @@
       return mTags.join(', ');
     }
     return n;
-  }
-
-  function sanitizeArtistPresetItem(item) {
-    if (!item || typeof item !== 'object') return null;
-    var nm = String(item.name || '').replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 48);
-    var pos = String(item.pos || '').replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 2000);
-    var neg = String(item.neg || '').replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 2000);
-    if (pos.indexOf('data:image/') === 0) pos = '';
-    if (neg.indexOf('data:image/') === 0) neg = '';
-    if (!nm || (!pos && !neg)) return null;
-    var id = String(item.id || ('ap_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6))).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
-    return { id: id || ('ap_' + Date.now().toString(36)), name: nm, pos: pos, neg: neg };
-  }
-
-  function getArtistPresetsList() {
-    var arr = Array.isArray(CFG.artistPresets) ? CFG.artistPresets : [];
-    var out = [];
-    arr.forEach(function (it) {
-      var clean = sanitizeArtistPresetItem(it);
-      if (clean) out.push(clean);
-    });
-    return out;
-  }
-
-  function exportArtistPresetsPayload() {
-    return {
-      _dqArtistPresets: 1,
-      version: SCRIPT_VERSION,
-      exportedAt: Date.now(),
-      genderStyleAuto: !!CFG.genderStyleAuto,
-      maleStylePos: String(CFG.maleStylePos || ''),
-      maleStyleNeg: String(CFG.maleStyleNeg || ''),
-      femaleStylePos: String(CFG.femaleStylePos || ''),
-      femaleStyleNeg: String(CFG.femaleStyleNeg || ''),
-      presets: getArtistPresetsList()
-    };
-  }
-
-  function importArtistPresetsPayload(rawInput) {
-    var parsed = null;
-    if (typeof rawInput === 'string') {
-      var s = rawInput.trim();
-      if (!s) return { ok: false, error: '粘贴内容为空' };
-      try { parsed = JSON.parse(s); } catch (e) { return { ok: false, error: 'JSON 解析失败，请检查是否复制完整' }; }
-    } else if (rawInput && typeof rawInput === 'object') {
-      parsed = rawInput;
-    }
-    if (!parsed || typeof parsed !== 'object') return { ok: false, error: '无法识别的画师串数据格式' };
-    if (Object.prototype.hasOwnProperty.call(parsed, '__proto__') || Object.prototype.hasOwnProperty.call(parsed, 'constructor') || Object.prototype.hasOwnProperty.call(parsed, 'prototype')) return { ok: false, error: '检测到不安全字段，已拒绝导入' };
-    var listRaw = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.presets) ? parsed.presets : null);
-    if (!listRaw && parsed._dqArtistPresets !== 1) {
-      return { ok: false, error: '未识别到有效的画师串预设 JSON（需包含 _dqArtistPresets 或 presets 数组）' };
-    }
-    var curList = getArtistPresetsList();
-    var added = 0, updated = 0;
-    if (listRaw) {
-      listRaw.forEach(function (rawIt) {
-        var clean = sanitizeArtistPresetItem(rawIt);
-        if (!clean) return;
-        var hitIdx = -1;
-        for (var i = 0; i < curList.length; i++) {
-          if (curList[i].name === clean.name || (clean.id && curList[i].id === clean.id)) {
-            hitIdx = i; break;
-          }
-        }
-        if (hitIdx >= 0) { curList[hitIdx] = clean; updated++; }
-        else { curList.push(clean); added++; }
-      });
-    }
-    CFG.artistPresets = curList;
-    var genderApplied = false;
-    if (!Array.isArray(parsed) && parsed._dqArtistPresets === 1) {
-      if (typeof parsed.genderStyleAuto === 'boolean') { CFG.genderStyleAuto = parsed.genderStyleAuto; genderApplied = true; }
-      if (typeof parsed.maleStylePos === 'string' && parsed.maleStylePos.indexOf('data:image/') !== 0) { CFG.maleStylePos = parsed.maleStylePos.trim().slice(0, 2000); genderApplied = true; }
-      if (typeof parsed.maleStyleNeg === 'string' && parsed.maleStyleNeg.indexOf('data:image/') !== 0) { CFG.maleStyleNeg = parsed.maleStyleNeg.trim().slice(0, 2000); genderApplied = true; }
-      if (typeof parsed.femaleStylePos === 'string' && parsed.femaleStylePos.indexOf('data:image/') !== 0) { CFG.femaleStylePos = parsed.femaleStylePos.trim().slice(0, 2000); genderApplied = true; }
-      if (typeof parsed.femaleStyleNeg === 'string' && parsed.femaleStyleNeg.indexOf('data:image/') !== 0) { CFG.femaleStyleNeg = parsed.femaleStyleNeg.trim().slice(0, 2000); genderApplied = true; }
-    }
-    saveCfg();
-    return { ok: true, added: added, updated: updated, genderApplied: genderApplied, total: curList.length };
   }
 
   function detectCharacterGenderForStyle(basePrompt) {
@@ -9202,60 +9146,42 @@
   }
 
   function resolveAvatarStyleConfig(name, basePrompt, posOverrideArg, negOverrideArg, scopeHint) {
-    if (CFG && CFG.styleSplitEnabled !== false) {
-      var sp = resolveSplitStyle(name, basePrompt, scopeHint);
-      if (sp) {
-        return {
-          pos: sp.pos, tail: sp.tail, neg: sp.neg, negIsUc: !!sp.negIsUc,
-          sourcePos: sp.source, sourceNeg: sp.source, gender: sp.gender,
-          profile: sp.profile, presetName: sp.presetName, isolate: !!sp.isolate, isSplit: true
-        };
-      }
-      return {
-        pos: '', tail: '', neg: '', negIsUc: false,
-        sourcePos: 'global', sourceNeg: 'global', gender: detectCharacterGenderForStyle(basePrompt),
-        profile: { mode: 'follow', name: '' }, presetName: '', isolate: false, isSplit: true
-      };
-    }
     var stored = getCharacterStyleOverrides(name, scopeHint);
     var charPos = (typeof posOverrideArg === 'string') ? posOverrideArg.trim() : stored.pos;
     var charNeg = (typeof negOverrideArg === 'string') ? negOverrideArg.trim() : stored.neg;
-    var gender = detectCharacterGenderForStyle(basePrompt);
-    var pos = '';
-    var neg = '';
-    var sourcePos = 'global';
-    var sourceNeg = 'global';
-
-    if (charPos) {
-      pos = charPos;
-      sourcePos = 'char';
-    } else if (CFG.genderStyleAuto && gender === 'male' && CFG.maleStylePos && String(CFG.maleStylePos).trim()) {
-      pos = String(CFG.maleStylePos).trim();
-      sourcePos = 'male';
-    } else if (CFG.genderStyleAuto && gender === 'female' && CFG.femaleStylePos && String(CFG.femaleStylePos).trim()) {
-      pos = String(CFG.femaleStylePos).trim();
-      sourcePos = 'female';
-    } else if (CFG.stylePrefix && String(CFG.stylePrefix).trim()) {
-      pos = String(CFG.stylePrefix).trim();
-      sourcePos = 'global';
+    if (charPos || charNeg) {
+      var gChar = detectCharacterGenderForStyle(basePrompt);
+      var spForProf = resolveSplitStyle(name, basePrompt, scopeHint);
+      return {
+        pos: charPos || (CFG.stylePrefix ? String(CFG.stylePrefix).trim() : ''),
+        tail: '',
+        neg: charNeg || ((CFG.avatarNegativeTags != null) ? String(CFG.avatarNegativeTags).trim() : ''),
+        negIsUc: false,
+        sourcePos: charPos ? 'char' : 'global',
+        sourceNeg: charNeg ? 'char' : 'global',
+        gender: gChar,
+        profile: (spForProf && spForProf.profile) ? spForProf.profile : { mode: 'follow', name: '' },
+        presetName: '',
+        isolate: !!charPos,
+        isSplit: true
+      };
     }
-
-    if (charNeg) {
-      neg = charNeg;
-      sourceNeg = 'char';
-    } else if (CFG.genderStyleAuto && gender === 'male' && CFG.maleStyleNeg && String(CFG.maleStyleNeg).trim()) {
-      neg = String(CFG.maleStyleNeg).trim();
-      sourceNeg = 'male';
-    } else if (CFG.genderStyleAuto && gender === 'female' && CFG.femaleStyleNeg && String(CFG.femaleStyleNeg).trim()) {
-      neg = String(CFG.femaleStyleNeg).trim();
-      sourceNeg = 'female';
-    } else {
-      var gNeg = (CFG.avatarNegativeTags != null) ? CFG.avatarNegativeTags : DEFAULT_CFG.avatarNegativeTags;
-      neg = gNeg ? String(gNeg).trim() : '';
-      sourceNeg = 'global';
+    var sp = resolveSplitStyle(name, basePrompt, scopeHint);
+    if (sp) {
+      return {
+        pos: sp.pos, tail: sp.tail, neg: sp.neg, negIsUc: !!sp.negIsUc,
+        sourcePos: sp.source, sourceNeg: sp.source, gender: sp.gender,
+        profile: sp.profile, presetName: sp.presetName, isolate: !!sp.isolate, isSplit: true
+      };
     }
-
-    return { pos: pos, neg: neg, sourcePos: sourcePos, sourceNeg: sourceNeg, gender: gender };
+    var gDef = detectCharacterGenderForStyle(basePrompt);
+    var gPos = (CFG.stylePrefix && String(CFG.stylePrefix).trim()) ? String(CFG.stylePrefix).trim() : '';
+    var gNeg = (CFG.avatarNegativeTags != null) ? String(CFG.avatarNegativeTags).trim() : String(DEFAULT_CFG.avatarNegativeTags || '');
+    return {
+      pos: gPos, tail: '', neg: gNeg, negIsUc: false,
+      sourcePos: 'global', sourceNeg: 'global', gender: gDef,
+      profile: { mode: 'follow', name: '' }, presetName: '', isolate: false, isSplit: true
+    };
   }
 
   function shouldIsolateChatu8ForAvatarStyle(resolvedStyle, isModelSwitch) {
@@ -9329,7 +9255,7 @@
     }
 
     var exObj = EXPR_MAP[exprId] || EXPR_MAP.default;
-    if (!pure && exprId && exprId !== 'default' && exObj && exObj.tags) {
+    if (CFG.enableExpressions !== false && exprId && exprId !== 'default' && exObj && exObj.tags) {
       core = stripConflictingExpressionTags(core) || core;
       parts.push(core);
       if (outfitReadableForModel) parts.push(cleanOutfit);
@@ -9378,7 +9304,8 @@
     refreshPanelIfOpen();
   }
 
-  var OUTFIT_SRC_RANK = { '': 0, 'dna': 1, 'decl': 2, 'inline': 3, 'manual': 4 };
+  // v41.76：正文里的两种写法（行内 @服装 与 【换装:】声明）同级，都能覆盖上一次正文服装；只有手动锁(manual)高一级
+  var OUTFIT_SRC_RANK = { '': 0, 'dna': 1, 'decl': 3, 'inline': 3, 'manual': 4 };
 
   // sourceTag: 'manual' | 'inline' | 'decl' | 'dna' | '' | 'clear'
   // v31: 严格执行 manual > inline > decl > dna 优先级锁；不同服装独立缓存槽，绝不删除历史头像！
@@ -11083,15 +11010,9 @@
             rawStyleTags = rawStyleTags + ', ' + smartChroma.posTags;
           }
         }
-        if (CFG.stickerWhiteOutline === true) {
-          if (!/white\s+(?:sticker\s+)?(?:outline|border)/i.test(rawStyleTags)) {
-            rawStyleTags = rawStyleTags + ', white sticker border outline, die-cut sticker';
-          }
-        } else {
-          rawStyleTags = rawStyleTags
-            .replace(/,?\s*\bwhite\s+(?:sticker\s+)?(?:border\s+)?outline\b/gi, '')
-            .replace(/,?\s*\bcute\s+die-cut\s+sticker\b/gi, ', cute anime emote sticker');
-        }
+        rawStyleTags = rawStyleTags
+          .replace(/,?\s*\bwhite\s+(?:sticker\s+)?(?:border\s+)?outline\b/gi, '')
+          .replace(/,?\s*\bcute\s+die-cut\s+sticker\b/gi, ', cute anime emote sticker');
         sParts.push(rawStyleTags);
         // 3) 清洗后的角色核心外貌 + 同步衣柜当前服装（剥离同人原著默认服装词与作品名强绑定 + 强化当前穿着权重 + 负权压制原著外套）
         if (stkWardrobeOutfit && cleanChar && CFG.stripAtlasClothingOnOutfit !== false) {
@@ -11171,7 +11092,7 @@
               putMediaToDB(sRec).catch(function () {});
             });
           },
-          { taskKind: 'sticker', whiteBgGuard: useWhiteBgGuard, isolateStyle: wantIso, enableV5Alpha: useV5NativeAlpha, vibeMode: (CFG.stickerVibeMode && CFG.stickerVibeMode !== 'follow' ? CFG.stickerVibeMode : (CFG.stickerDisableVibe !== false ? 'off' : 'follow')), scrubAntiChibiNeg: (CFG.stickerScrubAntiChibiNeg !== false), extraScrubArtists: extractArtistNamesFromTags(CFG.stickerArtistTags), injectUcTags: negExprToPlainUc(stkUcList.join(', ')), replaceNegWithUc: (wantIso && CFG.stickerIsolateChatu8Neg !== false && stkUcList.length > 0), overrideSampler: (CFG.stickerSampler || 'follow'), overrideScale: (CFG.stickerScale != null ? String(CFG.stickerScale).trim() : '') }
+          { taskKind: 'sticker', whiteBgGuard: useWhiteBgGuard, isolateStyle: wantIso, enableV5Alpha: useV5NativeAlpha, vibeMode: (CFG.stickerVibeMode || 'off'), scrubAntiChibiNeg: (CFG.stickerScrubAntiChibiNeg !== false), extraScrubArtists: extractArtistNamesFromTags(CFG.stickerArtistTags), injectUcTags: negExprToPlainUc(stkUcList.join(', ')), replaceNegWithUc: (wantIso && CFG.stickerIsolateChatu8Neg !== false && stkUcList.length > 0), overrideSampler: (CFG.stickerSampler || 'follow'), overrideScale: (CFG.stickerScale != null ? String(CFG.stickerScale).trim() : '') }
         );
       }).catch(function (err) {
         if (myEpoch !== QUEUE_EPOCH || CURRENT_JOB !== job) return;
@@ -11231,23 +11152,25 @@
         : ((job.outfit && job.outfit.trim())
           ? job.outfit.trim()
           : ((latestForOutfit && latestForOutfit.outfit) || ''));
+      // v41.76：本楼（正文 @服装 / 【换装:】 / 继承来的）服装是明确指定，DNA 服装只能当兜底
+      var hasTextOutfit = !!(job.outfit && job.outfit.trim()) && !job.explicitEmptyOutfit;
       // v41.69：没有手动/正文服装、记录里也没有时，第一张就直接用 DNA 服装（不再等下一张）
       var dnaPre = (CFG.enableDnaArchive && typeof lookupFromDnaArchive === 'function') ? lookupFromDnaArchive(job.name) : null;
-      if (!activeOutfit && dnaPre && (dnaPre.outfitUpperPrompt || dnaPre.outfitPrompt)) activeOutfit = dnaPre.outfitUpperPrompt || dnaPre.outfitPrompt;
-      // v41.73：记录里是旧版存进去的整套 DNA 服装时，改用新的上半身解析结果
-      if (dnaPre && dnaPre.outfitUpperPrompt && activeOutfit) {
+      if (!hasTextOutfit && !job.explicitEmptyOutfit && !activeOutfit && dnaPre && (dnaPre.outfitUpperPrompt || dnaPre.outfitPrompt)) activeOutfit = dnaPre.outfitUpperPrompt || dnaPre.outfitPrompt;
+      // v41.73：记录里是旧版存进去的整套 DNA 服装时，改用新的上半身解析结果（正文指定了服装时不动它）
+      if (!hasTextOutfit && dnaPre && dnaPre.outfitUpperPrompt && activeOutfit) {
         var _recOf = (latestForOutfit && latestForOutfit.outfit) || '';
         var _recSrc = (latestForOutfit && latestForOutfit.outfitSource) || '';
         if (_recSrc === 'dna' || (dnaPre.outfitPrompt && _recOf && _recOf === dnaPre.outfitPrompt)) {
           activeOutfit = dnaPre.outfitUpperPrompt;
         }
       }
-      // v41.71：记录里的服装如果是中文标签（V4.5 用不了），也回退到 DNA 英文服装
+      // v41.71：记录里的服装如果是中文标签（V4.5 用不了），也回退到 DNA 英文服装（仅限缓存记录，正文指定的服装不回退）
       try {
         var _ofResolved = resolveOutfitForPrompt(activeOutfit, job.name);
         var _isV45Now = ((CFG.avatarRoute || 'follow') === 'nai45-full' || (CFG.avatarRoute || 'follow') === 'nai45-curated');
         var _ofUsable = !!_ofResolved && (!_isV45Now || /[a-zA-Z]{2,}/.test(_ofResolved));
-        if (!_ofUsable && dnaPre && (dnaPre.outfitUpperPrompt || dnaPre.outfitPrompt)) {
+        if (!_ofUsable && !hasTextOutfit && dnaPre && (dnaPre.outfitUpperPrompt || dnaPre.outfitPrompt)) {
           activeOutfit = dnaPre.outfitUpperPrompt || dnaPre.outfitPrompt;
           _ofResolved = resolveOutfitForPrompt(activeOutfit, job.name);
         }
@@ -19785,7 +19708,7 @@
       ['8. 🧬 DNA 档案自动刷新 + 兽耳/发长补全：', '修改角色 DNA 档案后，打开角色面板或重绘会自动同步最新外貌词（也可点「🧬 DNA 档案填词」一键覆盖）；脚本还会从中文外貌描述自动补全狼耳/狐耳/猫耳/兔耳/尖耳/犄角与长发等高辨识度特征，并过滤纯中文题材词。'],
       ['9. 🩺 生图失败大白话诊断 + 角色一键批量重绘全部表情：', '头像、表情包或照片生图失败时，会自动翻译常见报错（429 限流、Token 失效、额度不足、超时等）并提供「🔀 切备用通道重试」按钮；改完画风或负面词后，点角色弹窗里的「🔄 批量重绘」可两步确认把当前服装的全部 AI 表情按防封队列依次重绘（自动保护并跳过手动上传的本地图）。'],
       ['10. 📋 轻量配置快照（跨设备同步）+ 缓存空间看板与可调天数瘦身：', '在「角色库 → 底部展开 📦 备份、导入与清理」中可直观查看小头像、高清冷库、表情包、照片的实时 MB 占用条，支持按 1天/3天/7天/14天/30天（默认3天）自由选择范围一键瘦身（完整保留所有对话小头像）；也可点「📋 复制轻量配置快照」一键跨设备同步主题、画师串库与全局配置。'],
-      ['11. 📤 反向辅助 DNA 档案与智绘姬（全部手动一键触发）：', '在角色弹窗外貌区点「📤 写回 DNA」可将补齐兽耳/发长后的干净外貌词安全回写到 DNA 档案库（仅更新已存在条目的外貌串/服装串，不碰核心槽位）；在角色弹窗服装区或衣柜卡片上点「📤 同步智绘姬」可将当前穿搭写入智绘姬服装列表并关联角色（绝不触碰 Token、网址或画风设置），让正文插图也能共享穿搭。'],
+      ['11. 📤 反向辅助 DNA 档案与智绘姬（全部手动一键触发）：', '在角色弹窗外貌区点「📤 写回 DNA」可将补齐兽耳/发长后的干净外貌词安全回写到 DNA 档案库（新版档案写进「头部DNA」的补充外貌槽、「上半身服装」的补充服装槽，老版档案仍写外貌串/服装串，都不碰结构化槽位）；在角色弹窗服装区或衣柜卡片上点「📤 同步智绘姬」可将当前穿搭写入智绘姬服装列表并关联角色（绝不触碰 Token、网址或画风设置），让正文插图也能共享穿搭。'],
       ['12. 👫 双人合照 + 气泡防误触 + 画师串预设库与男女自动分流：', '① 照片卡支持 [照片:角色A+角色B|描述]，自动拼接多位角色外貌与当前衣柜穿搭；② 气泡标题右侧点「⋯」可一键还原纯文本或拉黑误触名称；③ 在「生图设置 → 🎨 画风串 + 模型档案（女 / 男 / 其他）」里为三档各选智绘姬提示词预设与配置档案，命中即隔离智绘姬本体画师串。']
     ].forEach(function (pair) {
       var r = el(doc, 'div', 'dq-guide-row', '');
@@ -21928,11 +21851,7 @@
     stTopRow.appendChild(el(doc, 'label', '', '🎨 角色专属画风/画师串（留空沿用：' + autoSrcTip + '）'));
     var selCharAp = doc.createElement('select');
     selCharAp.style.cssText = 'max-width:100%;padding:3px 7px;border-radius:8px;border:1px solid var(--dq-ui-border-strong);background:var(--dq-ui-card);color:var(--dq-ui-text);font-size:11.5px';
-    var optDef = doc.createElement('option'); optDef.value = ''; optDef.textContent = '📥 从画师串库一键填入...'; selCharAp.appendChild(optDef);
-    var savedApList = getArtistPresetsList();
-    savedApList.forEach(function (ap, idx) {
-      var o = doc.createElement('option'); o.value = 'user:' + idx; o.textContent = '⭐ ' + ap.name; selCharAp.appendChild(o);
-    });
+    var optDef = doc.createElement('option'); optDef.value = ''; optDef.textContent = '🎨 快捷填入内置画风…'; selCharAp.appendChild(optDef);
     var builtinStyleChips = [
       { name: '水墨古风', pos: 'traditional chinese ink wash painting, watercolor, delicate brushwork, muted colors', neg: '' },
       { name: '像素复古', pos: 'pixel art, 16-bit retro game sprite, crisp pixels, vibrant palette', neg: '' },
@@ -21942,14 +21861,14 @@
     builtinStyleChips.forEach(function (bp, idx) {
       var o = doc.createElement('option'); o.value = 'builtin:' + idx; o.textContent = '🎨 ' + bp.name; selCharAp.appendChild(o);
     });
-    var optClr = doc.createElement('option'); optClr.value = 'clear'; optClr.textContent = '🧹 清空专属（沿用自动/全局）'; selCharAp.appendChild(optClr);
+    var optClr = doc.createElement('option'); optClr.value = 'clear'; optClr.textContent = '🧹 清空专属（沿用分档/全局）'; selCharAp.appendChild(optClr);
     stTopRow.appendChild(selCharAp);
     fCharStyle.appendChild(stTopRow);
 
     var inpStyleOv = doc.createElement('input');
     inpStyleOv.type = 'text';
     inpStyleOv.value = (baseRec && baseRec.styleOverride) ? String(baseRec.styleOverride) : '';
-    inpStyleOv.placeholder = '正面画师/画风串（留空沿用' + autoSrcTip + '）';
+    inpStyleOv.placeholder = '正面画师/画风串（留空沿用分档/全局）';
     inpStyleOv.addEventListener('input', function () { isDirty = true; updateRealPreview(); });
     fCharStyle.appendChild(inpStyleOv);
 
@@ -21957,7 +21876,7 @@
     inpStyleNegOv.type = 'text';
     inpStyleNegOv.style.marginTop = '6px';
     inpStyleNegOv.value = (baseRec && baseRec.styleNegOverride) ? String(baseRec.styleNegOverride) : '';
-    inpStyleNegOv.placeholder = '负面画风/UC 串（可选，留空沿用自动/全局头像负面词）';
+    inpStyleNegOv.placeholder = '负面画风/UC 串（可选，留空沿用全局头像负面词）';
     inpStyleNegOv.addEventListener('input', function () { isDirty = true; updateRealPreview(); });
     fCharStyle.appendChild(inpStyleNegOv);
 
@@ -21978,14 +21897,7 @@
       if (v === 'clear') {
         inpStyleOv.value = '';
         inpStyleNegOv.value = '';
-        showToast('已清空专属画风（将沿用自动/全局设置）', 'ok');
-      } else if (v.indexOf('user:') === 0) {
-        var ap = savedApList[parseInt(v.slice(5), 10)];
-        if (ap) {
-          inpStyleOv.value = ap.pos || '';
-          inpStyleNegOv.value = ap.neg || '';
-          showToast('已一键填入画师串「' + ap.name + '」', 'ok');
-        }
+        showToast('已清空专属画风（将沿用分档/全局设置）', 'ok');
       } else if (v.indexOf('builtin:') === 0) {
         var bp = builtinStyleChips[parseInt(v.slice(8), 10)];
         if (bp) {
@@ -24772,9 +24684,27 @@
       lbTts.appendChild(ckTts);
       lbTts.appendChild(doc.createTextNode('🔊 语音条点开时尝试用浏览器自带 TTS 朗读（默认关闭）'));
       topCard.appendChild(lbTts);
+
+      var autoRmRow = el(doc, 'div', 'dq-row2');
+      autoRmRow.style.marginTop = '8px';
+      autoRmRow.style.paddingTop = '8px';
+      autoRmRow.style.borderTop = '1px dashed var(--dq-ui-border)';
+      var lbAutoStkTop = el(doc, 'label', 'dq-check');
+      var ckAutoStk = doc.createElement('input'); ckAutoStk.type = 'checkbox'; ckAutoStk.checked = !!CFG.stickerAutoGen;
+      ckAutoStk.onchange = function () { CFG.stickerAutoGen = ckAutoStk.checked; saveCfg(); showToast(ckAutoStk.checked ? '已开启表情包自动生图' : '已关闭表情包自动生图', 'ok'); };
+      lbAutoStkTop.appendChild(ckAutoStk);
+      lbAutoStkTop.appendChild(doc.createTextNode('⚡ 表情包自动生图（否则需点卡片）'));
+      autoRmRow.appendChild(lbAutoStkTop);
+      var lbAutoPhTop = el(doc, 'label', 'dq-check');
+      var ckAutoPh = doc.createElement('input'); ckAutoPh.type = 'checkbox'; ckAutoPh.checked = !!CFG.photoAutoGen;
+      ckAutoPh.onchange = function () { CFG.photoAutoGen = ckAutoPh.checked; saveCfg(); showToast(ckAutoPh.checked ? '已开启照片卡自动生图' : '已关闭照片卡自动生图', 'ok'); };
+      lbAutoPhTop.appendChild(ckAutoPh);
+      lbAutoPhTop.appendChild(doc.createTextNode('⚡ 照片卡自动生图（否则需点卡片）'));
+      autoRmRow.appendChild(lbAutoPhTop);
+      topCard.appendChild(autoRmRow);
       body.appendChild(topCard);
 
-      // 表情包与照片生图设置（含 NAI V4.5 Opus 免费小图通道！）
+      // 表情包与照片生图设置（含 NAI V4.5 Opus 免费小图通道）
       var accStkGen = makeAcc(doc, '🫧 表情包 / 照片生图 & NAI V4.5 通道', getRouteMeta(CFG.stickerRoute).short, true);
       var stFound = findStChatu8Settings();
       if (stFound) {
@@ -24794,15 +24724,14 @@
 
       var rVibes = el(doc, 'div', 'dq-row2');
       rVibes.style.marginTop = '6px';
-      rVibes.appendChild(makeLiveSelect(doc, '表情包 Vibe 联动', buildChatu8VibeSelectPairs(CFG.stickerVibeMode || 'follow'), CFG.stickerVibeMode || 'follow', function (v) {
+      rVibes.appendChild(makeLiveSelect(doc, '表情包 Vibe 联动', buildChatu8VibeSelectPairs(CFG.stickerVibeMode || 'off'), CFG.stickerVibeMode || 'off', function (v) {
         CFG.stickerVibeMode = v;
-        if (v !== 'follow' && v !== 'off') CFG.stickerDisableVibe = false;
       }).box);
       rVibes.appendChild(makeLiveSelect(doc, '照片卡 Vibe 联动', buildChatu8VibeSelectPairs(CFG.photoVibeMode || 'follow'), CFG.photoVibeMode || 'follow', function (v) {
         CFG.photoVibeMode = v;
       }).box);
       accStkGen.body.appendChild(rVibes);
-      accStkGen.body.appendChild(el(doc, 'div', 'dq-hint', '💡 NovelAI $25 Opus 会员使用 V4.5 在 ≤1024×1024 且 ≤28 步时可免费无限生单图（不消耗 V5 充能额度）。选 V4.5 后仅在单次发包瞬间临时切换，出图/失败/中止后自动还原且不落盘污染你的原配置。'));
+      accStkGen.body.appendChild(el(doc, 'div', 'dq-hint', '💡 NovelAI $25 Opus 会员使用 V4.5 在 ≤1024×1024 且 ≤28 步时可免费无限生单图。建议将表情包 Vibe 设为「🚫 本次关闭 Vibe」防拖垮 V4.5 或破坏 Q 版画风。'));
 
       var rStkDim = el(doc, 'div', 'dq-row3');
       rStkDim.style.marginTop = '8px';
@@ -24822,9 +24751,42 @@
       rStkDim.appendChild(makeLiveRange(doc, 'V4.5 步数', 16, 28, 1, numOr(CFG.stickerSteps, 28, 16, 28), '步', function (v) { CFG.stickerSteps = v; }).box);
       accStkGen.body.appendChild(rStkDim);
 
+      var btnCutePreset = el(doc, 'button', 'dq-btn', '🎀 一键套用「柔光可爱风」表情包参数（V4.5 Full · DPM++ 2M SDE · Scale 7）');
+      btnCutePreset.type = 'button';
+      btnCutePreset.style.cssText = 'margin-top:8px;width:100%;max-width:100%;white-space:normal;word-break:break-word;line-height:1.4;height:auto;padding:8px 12px;text-align:center';
+      accStkGen.body.appendChild(btnCutePreset);
+
+      var lbRichWard = el(doc, 'label', 'dq-check');
+      lbRichWard.style.marginTop = '8px';
+      var ckRichWard = doc.createElement('input'); ckRichWard.type = 'checkbox'; ckRichWard.checked = CFG.richMediaFollowWardrobe !== false;
+      ckRichWard.onchange = function () { CFG.richMediaFollowWardrobe = ckRichWard.checked; saveCfg(); };
+      lbRichWard.appendChild(ckRichWard);
+      lbRichWard.appendChild(doc.createTextNode('🧥 表情包与人像照片同步读取角色当前衣柜服装'));
+      accStkGen.body.appendChild(lbRichWard);
+
+      var lbSmartSc = el(doc, 'label', 'dq-check');
+      var ckSmartSc = doc.createElement('input'); ckSmartSc.type = 'checkbox'; ckSmartSc.checked = CFG.photoSmartScenery !== false;
+      ckSmartSc.onchange = function () { CFG.photoSmartScenery = ckSmartSc.checked; saveCfg(); };
+      lbSmartSc.appendChild(ckSmartSc);
+      lbSmartSc.appendChild(doc.createTextNode('🏖️ 照片卡智能纯风景分流（无人物词自动加 no humans）'));
+      accStkGen.body.appendChild(lbSmartSc);
+
+      var lbCanvasBorder = el(doc, 'label', 'dq-check');
+      var ckCanvasBorder = doc.createElement('input'); ckCanvasBorder.type = 'checkbox'; ckCanvasBorder.checked = CFG.stickerCanvasBorder === true;
+      ckCanvasBorder.onchange = function () {
+        CFG.stickerCanvasBorder = ckCanvasBorder.checked;
+        saveCfg();
+        showToast(CFG.stickerCanvasBorder ? '已开启贴纸 4px 纯白描边（新表情包生效）' : '已关闭贴纸纯白描边', 'ok');
+      };
+      lbCanvasBorder.appendChild(ckCanvasBorder);
+      lbCanvasBorder.appendChild(doc.createTextNode('🪄 抠图后自动包 4px 纯白贴纸描边（暗色主题零毛边）'));
+      accStkGen.body.appendChild(lbCanvasBorder);
+
+      var advStkAcc = makeAcc(doc, '⚙️ 表情包抠图、采样器与隔离高级微调', '一般保持默认即可', false);
+      advStkAcc.det.style.marginTop = '8px';
+
       var fSCache = el(doc, 'div', 'dq-field');
-      fSCache.style.marginTop = '6px';
-      fSCache.appendChild(el(doc, 'label', '', '贴纸缓存清晰度（越高越锐利，告别发糊）'));
+      fSCache.appendChild(el(doc, 'label', '', '贴纸缓存清晰度'));
       var selSCache = doc.createElement('select');
       [['640', '640px (省空间)'], ['768', '768px (清晰)'], ['832', '832px (高清)'], ['1024', '1024px (推荐 · 原画级锐利)']].forEach(function (p) {
         var op = doc.createElement('option'); op.value = p[0]; op.textContent = p[1];
@@ -24833,12 +24795,12 @@
       });
       selSCache.onchange = function () { CFG.stickerCacheSize = parseInt(selSCache.value, 10) || 1024; saveCfg(); };
       fSCache.appendChild(selSCache);
-      accStkGen.body.appendChild(fSCache);
+      advStkAcc.body.appendChild(fSCache);
 
       var rStkParam = el(doc, 'div', 'dq-row2');
-      rStkParam.style.marginTop = '8px';
+      rStkParam.style.marginTop = '6px';
       var fSSamp = el(doc, 'div', 'dq-field');
-      fSSamp.appendChild(el(doc, 'label', '', '表情包独立采样器（仅单次生效，出图秒还原 V5）'));
+      fSSamp.appendChild(el(doc, 'label', '', '表情包独立采样器'));
       var selSSamp = doc.createElement('select');
       [
         ['follow', '跟随通道 / 智绘姬设置'],
@@ -24874,26 +24836,83 @@
       selSScale.onchange = function () { CFG.stickerScale = selSScale.value; saveCfg(); };
       fSScale.appendChild(selSScale);
       rStkParam.appendChild(fSScale);
-      accStkGen.body.appendChild(rStkParam);
+      advStkAcc.body.appendChild(rStkParam);
+
+      var fThr = makeLiveRange(doc, '去白底阈值（越高越护白衣）', 226, 253, 1, numOr(CFG.stickerWhiteThreshold, 246, 226, 253), '', function (v) {
+        CFG.stickerWhiteThreshold = v;
+      }).box;
+      fThr.style.marginTop = '6px';
+      fThr.style.marginBottom = '6px';
+      advStkAcc.body.appendChild(fThr);
+
+      var lbV5Alpha = el(doc, 'label', 'dq-check');
+      var ckV5Alpha = doc.createElement('input'); ckV5Alpha.type = 'checkbox'; ckV5Alpha.checked = CFG.stickerV5NativeAlpha !== false;
+      ckV5Alpha.onchange = function () { CFG.stickerV5NativeAlpha = ckV5Alpha.checked; saveCfg(); };
+      lbV5Alpha.appendChild(ckV5Alpha);
+      lbV5Alpha.appendChild(doc.createTextNode('🪄 V5 原生透明通道（直出 NAI V5 时自动开 straight_alpha）'));
+      advStkAcc.body.appendChild(lbV5Alpha);
+
+      var lbRmBg = el(doc, 'label', 'dq-check');
+      var ckRmBg = doc.createElement('input'); ckRmBg.type = 'checkbox'; ckRmBg.checked = CFG.stickerRemoveWhiteBg !== false;
+      ckRmBg.onchange = function () { CFG.stickerRemoveWhiteBg = ckRmBg.checked; saveCfg(); };
+      lbRmBg.appendChild(ckRmBg);
+      lbRmBg.appendChild(doc.createTextNode('✨ Q 版贴纸自动去底（绿幕 / 纯白底 + 边缘去溢色）'));
+      advStkAcc.body.appendChild(lbRmBg);
+
+      var lbChroma = el(doc, 'label', 'dq-check');
+      var ckChroma = doc.createElement('input'); ckChroma.type = 'checkbox'; ckChroma.checked = CFG.stickerChromaKey === true;
+      ckChroma.onchange = function () {
+        CFG.stickerChromaKey = ckChroma.checked;
+        CFG._chromaKeyOptInV4091 = !!ckChroma.checked;
+        saveCfg();
+        showToast(CFG.stickerChromaKey ? '已开启智能避色幕抠图' : '已切回纯白底抠图', 'ok');
+      };
+      lbChroma.appendChild(ckChroma);
+      lbChroma.appendChild(doc.createTextNode('🎨 智能避色幕抠图（默认绿幕，绿色角色自动切品红/蓝幕）'));
+      advStkAcc.body.appendChild(lbChroma);
+
+      var lbInnerW = el(doc, 'label', 'dq-check');
+      var ckInnerW = doc.createElement('input'); ckInnerW.type = 'checkbox'; ckInnerW.checked = CFG.stickerCleanInnerWhite === true;
+      ckInnerW.onchange = function () { CFG.stickerCleanInnerWhite = ckInnerW.checked; saveCfg(); };
+      lbInnerW.appendChild(ckInnerW);
+      lbInnerW.appendChild(doc.createTextNode('🧹 清理头发缝隙封闭纯白空洞（默认关闭防误抠白衣）'));
+      advStkAcc.body.appendChild(lbInnerW);
+
+      var lbIsoStk = el(doc, 'label', 'dq-check');
+      var ckIsoStk = doc.createElement('input'); ckIsoStk.type = 'checkbox'; ckIsoStk.checked = CFG.stickerIsolateChatu8Style !== false;
+      ckIsoStk.onchange = function () { CFG.stickerIsolateChatu8Style = ckIsoStk.checked; saveCfg(); };
+      lbIsoStk.appendChild(ckIsoStk);
+      lbIsoStk.appendChild(doc.createTextNode('🛡️ 切 V4.5 / 填独立画师串时临时屏蔽智绘姬全局画师词'));
+      advStkAcc.body.appendChild(lbIsoStk);
 
       var lbIsoNeg = el(doc, 'label', 'dq-check');
       var ckIsoNeg = doc.createElement('input'); ckIsoNeg.type = 'checkbox'; ckIsoNeg.checked = CFG.stickerIsolateChatu8Neg !== false;
       ckIsoNeg.onchange = function () { CFG.stickerIsolateChatu8Neg = ckIsoNeg.checked; saveCfg(); };
       lbIsoNeg.appendChild(ckIsoNeg);
-      lbIsoNeg.appendChild(doc.createTextNode('🧹 表情包完全隔离智绘姬当前预设负面词（仅用下方表情包负面词，不混入正文预设负面，出图后秒还原）'));
-      accStkGen.body.appendChild(lbIsoNeg);
+      lbIsoNeg.appendChild(doc.createTextNode('🧹 表情包完全隔离智绘姬预设负面词（仅用下方 Q 版负面词）'));
+      advStkAcc.body.appendChild(lbIsoNeg);
 
-      var btnCutePreset = el(doc, 'button', 'dq-btn', '🎀 一键套用「柔光可爱风」复刻参数（V4.5 Full · DPM++ 2M SDE · Scale 7 · 隔离预设负面）');
-      btnCutePreset.type = 'button';
-      btnCutePreset.style.marginTop = '6px';
-      btnCutePreset.style.width = '100%';
-      btnCutePreset.style.maxWidth = '100%';
-      btnCutePreset.style.whiteSpace = 'normal';
-      btnCutePreset.style.wordBreak = 'break-word';
-      btnCutePreset.style.lineHeight = '1.4';
-      btnCutePreset.style.height = 'auto';
-      btnCutePreset.style.padding = '8px 12px';
-      btnCutePreset.style.textAlign = 'center';
+      var lbScrubNeg = el(doc, 'label', 'dq-check');
+      var ckScrubNeg = doc.createElement('input'); ckScrubNeg.type = 'checkbox'; ckScrubNeg.checked = CFG.stickerScrubAntiChibiNeg !== false;
+      ckScrubNeg.onchange = function () { CFG.stickerScrubAntiChibiNeg = ckScrubNeg.checked; saveCfg(); };
+      lbScrubNeg.appendChild(ckScrubNeg);
+      lbScrubNeg.appendChild(doc.createTextNode('🧽 自动剔除智绘姬负面词里的 chibi / blush / 撞车画师词'));
+      advStkAcc.body.appendChild(lbScrubNeg);
+
+      var lbV45Fb = el(doc, 'label', 'dq-check');
+      var ckV45Fb = doc.createElement('input'); ckV45Fb.type = 'checkbox'; ckV45Fb.checked = CFG.stickerV45AutoFallback === true;
+      ckV45Fb.onchange = function () { CFG.stickerV45AutoFallback = ckV45Fb.checked; saveCfg(); };
+      lbV45Fb.appendChild(ckV45Fb);
+      lbV45Fb.appendChild(doc.createTextNode('↩️ V4.5 超时/失败时自动回退默认通道重画（防误扣 V5 额度）'));
+      advStkAcc.body.appendChild(lbV45Fb);
+
+      var lbIsoPh = el(doc, 'label', 'dq-check');
+      var ckIsoPh = doc.createElement('input'); ckIsoPh.type = 'checkbox'; ckIsoPh.checked = !!CFG.photoIsolateChatu8Style;
+      ckIsoPh.onchange = function () { CFG.photoIsolateChatu8Style = ckIsoPh.checked; saveCfg(); };
+      lbIsoPh.appendChild(ckIsoPh);
+      lbIsoPh.appendChild(doc.createTextNode('📷 照片卡也临时屏蔽智绘姬全局画师词（防空镜画出人）'));
+      advStkAcc.body.appendChild(lbIsoPh);
+
       btnCutePreset.onclick = function () {
         CFG.stickerRoute = 'nai45-full';
         CFG.stickerSampler = 'k_dpmpp_2m_sde';
@@ -24903,131 +24922,13 @@
         CFG.stickerIsolateChatu8Neg = true;
         selSSamp.value = 'k_dpmpp_2m_sde';
         selSScale.value = '7';
+        ckIsoStk.checked = true;
         ckIsoNeg.checked = true;
         saveCfg();
-        showToast('已套用 V4.5 Full + DPM++ 2M SDE + Scale 7 + 完全隔离正文预设正负面（正文 V5 不受影响）', 'ok');
+        showToast('已套用 V4.5 Full + DPM++ 2M SDE + Scale 7 + 隔离正文预设正负面（正文 V5 不受影响）', 'ok');
       };
-      accStkGen.body.appendChild(btnCutePreset);
 
-      var lbV5Alpha = el(doc, 'label', 'dq-check');
-      var ckV5Alpha = doc.createElement('input'); ckV5Alpha.type = 'checkbox'; ckV5Alpha.checked = CFG.stickerV5NativeAlpha !== false;
-      ckV5Alpha.onchange = function () { CFG.stickerV5NativeAlpha = ckV5Alpha.checked; saveCfg(); };
-      lbV5Alpha.appendChild(ckV5Alpha);
-      lbV5Alpha.appendChild(doc.createTextNode('🪄 V5 原生透明通道（默认通道为 NAI V5 时自动临时开启 straight_alpha，头发缝隙零白底）'));
-      accStkGen.body.appendChild(lbV5Alpha);
-
-      var lbRmBg = el(doc, 'label', 'dq-check');
-      var ckRmBg = doc.createElement('input'); ckRmBg.type = 'checkbox'; ckRmBg.checked = CFG.stickerRemoveWhiteBg !== false;
-      ckRmBg.onchange = function () { CFG.stickerRemoveWhiteBg = ckRmBg.checked; saveCfg(); };
-      lbRmBg.appendChild(ckRmBg);
-      lbRmBg.appendChild(doc.createTextNode('✨ Q 版贴纸自动去底（自动识别绿幕 / 纯白底 + 边缘去溢色净化）'));
-      accStkGen.body.appendChild(lbRmBg);
-
-      var lbChroma = el(doc, 'label', 'dq-check');
-      var ckChroma = doc.createElement('input'); ckChroma.type = 'checkbox'; ckChroma.checked = CFG.stickerChromaKey === true;
-      ckChroma.onchange = function () {
-        CFG.stickerChromaKey = ckChroma.checked;
-        CFG._chromaKeyOptInV4091 = !!ckChroma.checked;
-        saveCfg();
-        showToast(CFG.stickerChromaKey ? '已开启智能避色幕抠图（绿系角色自动切品红/蓝幕，不伤白发与绿眼）' : '已切回纯白底抠图', 'ok');
-      };
-      lbChroma.appendChild(ckChroma);
-      lbChroma.appendChild(doc.createTextNode('🎨 智能避色幕抠图（默认绿幕，检测到绿色系角色自动切品红/蓝幕并去溢色，彻底防吃白发/白衣与绿眼绿羽）'));
-      accStkGen.body.appendChild(lbChroma);
-
-      var lbCanvasBorder = el(doc, 'label', 'dq-check');
-      var ckCanvasBorder = doc.createElement('input'); ckCanvasBorder.type = 'checkbox'; ckCanvasBorder.checked = CFG.stickerCanvasBorder === true;
-      ckCanvasBorder.onchange = function () {
-        CFG.stickerCanvasBorder = ckCanvasBorder.checked;
-        saveCfg();
-        showToast(CFG.stickerCanvasBorder ? '已开启贴纸纯白描边（新生成的表情包生效）' : '已关闭贴纸纯白描边', 'ok');
-      };
-      lbCanvasBorder.appendChild(ckCanvasBorder);
-      lbCanvasBorder.appendChild(doc.createTextNode('🪄 抠图后前端自动包 4px 纯白贴纸描边（Canvas 均质白边，暗色主题零毛边，像官方贴纸）'));
-      accStkGen.body.appendChild(lbCanvasBorder);
-      var fThr = makeLiveRange(doc, '去白底阈值（越高越护白衣）', 226, 253, 1, numOr(CFG.stickerWhiteThreshold, 246, 226, 253), '', function (v) {
-        CFG.stickerWhiteThreshold = v;
-      }).box;
-      fThr.style.marginTop = '4px';
-      fThr.style.marginBottom = '6px';
-      accStkGen.body.appendChild(fThr);
-
-      var lbWhiteOut = el(doc, 'label', 'dq-check');
-      var ckWhiteOut = doc.createElement('input'); ckWhiteOut.type = 'checkbox'; ckWhiteOut.checked = CFG.stickerWhiteOutline === true;
-      ckWhiteOut.onchange = function () { CFG.stickerWhiteOutline = ckWhiteOut.checked; saveCfg(); };
-      lbWhiteOut.appendChild(ckWhiteOut);
-      lbWhiteOut.appendChild(doc.createTextNode('🏷️ 给贴纸加一圈纸质白边描边（默认关闭，要完全干净透明请保持关闭）'));
-      accStkGen.body.appendChild(lbWhiteOut);
-
-      var lbInnerW = el(doc, 'label', 'dq-check');
-      var ckInnerW = doc.createElement('input'); ckInnerW.type = 'checkbox'; ckInnerW.checked = CFG.stickerCleanInnerWhite === true;
-      ckInnerW.onchange = function () { CFG.stickerCleanInnerWhite = ckInnerW.checked; saveCfg(); };
-      lbInnerW.appendChild(ckInnerW);
-      lbInnerW.appendChild(doc.createTextNode('🧹 清理双马尾/头发缝隙的封闭纯白空洞（默认关闭，避免误抠纯白裙子/衣领）'));
-      accStkGen.body.appendChild(lbInnerW);
-
-      var lbNoVibe = el(doc, 'label', 'dq-check');
-      var ckNoVibe = doc.createElement('input'); ckNoVibe.type = 'checkbox'; ckNoVibe.checked = CFG.stickerDisableVibe !== false;
-      ckNoVibe.onchange = function () { CFG.stickerDisableVibe = ckNoVibe.checked; saveCfg(); };
-      lbNoVibe.appendChild(ckNoVibe);
-      lbNoVibe.appendChild(doc.createTextNode('⚡ 画表情包时临时暂停 Vibe / 随机 Vibe 组（防 V5 向量拖垮 V4.5 超时，也不破坏 Q 版画风）'));
-      accStkGen.body.appendChild(lbNoVibe);
-
-      var lbScrubNeg = el(doc, 'label', 'dq-check');
-      var ckScrubNeg = doc.createElement('input'); ckScrubNeg.type = 'checkbox'; ckScrubNeg.checked = CFG.stickerScrubAntiChibiNeg !== false;
-      ckScrubNeg.onchange = function () { CFG.stickerScrubAntiChibiNeg = ckScrubNeg.checked; saveCfg(); };
-      lbScrubNeg.appendChild(ckScrubNeg);
-      lbScrubNeg.appendChild(doc.createTextNode('🧽 自动剔除智绘姬负面词里的 chibi / blush / shy 及撞车画师词（发完秒还原）'));
-      accStkGen.body.appendChild(lbScrubNeg);
-
-      var lbV45Fb = el(doc, 'label', 'dq-check');
-      var ckV45Fb = doc.createElement('input'); ckV45Fb.type = 'checkbox'; ckV45Fb.checked = CFG.stickerV45AutoFallback === true;
-      ckV45Fb.onchange = function () { CFG.stickerV45AutoFallback = ckV45Fb.checked; saveCfg(); };
-      lbV45Fb.appendChild(ckV45Fb);
-      lbV45Fb.appendChild(doc.createTextNode('↩️ V4.5 超时（90秒）/失败时自动回退默认通道重画（默认关闭，防误扣 V5 电量）'));
-      accStkGen.body.appendChild(lbV45Fb);
-
-      var lbIsoStk = el(doc, 'label', 'dq-check');
-      var ckIsoStk = doc.createElement('input'); ckIsoStk.type = 'checkbox'; ckIsoStk.checked = CFG.stickerIsolateChatu8Style !== false;
-      ckIsoStk.onchange = function () { CFG.stickerIsolateChatu8Style = ckIsoStk.checked; saveCfg(); };
-      lbIsoStk.appendChild(ckIsoStk);
-      lbIsoStk.appendChild(doc.createTextNode('🛡️ 切 V4.5 / 填独立画师串时，临时屏蔽智绘姬全局画师词与触发器（发完秒还原）'));
-      accStkGen.body.appendChild(lbIsoStk);
-
-      var lbSmartSc = el(doc, 'label', 'dq-check');
-      var ckSmartSc = doc.createElement('input'); ckSmartSc.type = 'checkbox'; ckSmartSc.checked = CFG.photoSmartScenery !== false;
-      ckSmartSc.onchange = function () { CFG.photoSmartScenery = ckSmartSc.checked; saveCfg(); };
-      lbSmartSc.appendChild(ckSmartSc);
-      lbSmartSc.appendChild(doc.createTextNode('🏖️ 照片卡智能纯风景分流（无人物词自动加 no humans，含自拍/人物词正常画人）'));
-      accStkGen.body.appendChild(lbSmartSc);
-
-      var lbRichWard = el(doc, 'label', 'dq-check');
-      var ckRichWard = doc.createElement('input'); ckRichWard.type = 'checkbox'; ckRichWard.checked = CFG.richMediaFollowWardrobe !== false;
-      ckRichWard.onchange = function () { CFG.richMediaFollowWardrobe = ckRichWard.checked; saveCfg(); };
-      lbRichWard.appendChild(ckRichWard);
-      lbRichWard.appendChild(doc.createTextNode('🧥 表情包与人像照片同步读取角色当前衣柜服装（自动剥离原著默认服装）'));
-      accStkGen.body.appendChild(lbRichWard);
-
-      var lbIsoPh = el(doc, 'label', 'dq-check');
-      var ckIsoPh = doc.createElement('input'); ckIsoPh.type = 'checkbox'; ckIsoPh.checked = !!CFG.photoIsolateChatu8Style;
-      ckIsoPh.onchange = function () { CFG.photoIsolateChatu8Style = ckIsoPh.checked; saveCfg(); };
-      lbIsoPh.appendChild(ckIsoPh);
-      lbIsoPh.appendChild(doc.createTextNode('📷 照片卡也临时屏蔽智绘姬全局画师词（防止人物画师串把空镜画出一堆人）'));
-      accStkGen.body.appendChild(lbIsoPh);
-
-      var lbAutoStk = el(doc, 'label', 'dq-check');
-      var ckAutoStk = doc.createElement('input'); ckAutoStk.type = 'checkbox'; ckAutoStk.checked = !!CFG.stickerAutoGen;
-      ckAutoStk.onchange = function () { CFG.stickerAutoGen = ckAutoStk.checked; saveCfg(); };
-      lbAutoStk.appendChild(ckAutoStk);
-      lbAutoStk.appendChild(doc.createTextNode('自动生成未命中的表情包（默认关闭，需手动点卡片，防刷屏烧额度）'));
-      accStkGen.body.appendChild(lbAutoStk);
-
-      var lbAutoPh = el(doc, 'label', 'dq-check');
-      var ckAutoPh = doc.createElement('input'); ckAutoPh.type = 'checkbox'; ckAutoPh.checked = !!CFG.photoAutoGen;
-      ckAutoPh.onchange = function () { CFG.photoAutoGen = ckAutoPh.checked; saveCfg(); };
-      lbAutoPh.appendChild(ckAutoPh);
-      lbAutoPh.appendChild(doc.createTextNode('自动生成聊天照片消息卡（默认关闭，点卡片再生）'));
-      accStkGen.body.appendChild(lbAutoPh);
+      accStkGen.body.appendChild(advStkAcc.det);
 
       function scheduleRichCfgSave() {
         saveCfg();
@@ -25552,17 +25453,16 @@
         return { lb: lb, ck: ck };
       }
 
-      // 1) 核心开关 & 主角 (char) 封面兜底
+      // 1) 核心生图、表情差分与换装
       var accCore = makeAcc(doc, '⚡ 核心开关 & 主角封面兜底', CFG.mainCharFallbackMode === 'off' ? '兜底关' : (CFG.mainCharFallbackMode === 'temp' ? '临时兜底' : '固定封面'), true);
       var cAuto = makeChk('新角色首次出现时自动调用生图插件', CFG.autoGenerate);
-      var cExpr = makeChk('开启 7 种表情差分（按 #语气 自动归类）', CFG.enableExpressions);
+      var cExpr = makeChk('开启表情差分（按 #情绪 自动归类）', CFG.enableExpressions);
       var cExprAuto = makeChk('新表情也自动排队生成（取消则仅自动画默认头像）', CFG.exprAutoGen);
-      var cExprChg = makeChk('表情差分词通过 Change 字段传递（默认拼进 Prompt）', CFG.exprViaChange);
       var cOutfit = makeChk('按【角色名@服装】拆分独立缓存槽并自动画新装', CFG.autoOutfitRedraw !== false);
       var cInherit = makeChk('后续省略 @ 自动继承最近一次服装（省 token）', CFG.inheritOutfit !== false);
+      var cPlayerAi = makeChk('允许玩家头像也走 AI 自动生图（支持表情差分与衣柜换装）', !!CFG.playerUseAiAvatar);
       var cSkipEmpty = makeChk('防纯风景：无图鉴/DNA/外貌词的原创角色跳过自动盲抽', CFG.skipEmptyPromptAutoGen);
-      var cPlayerAi = makeChk('允许玩家头像也走 AI 自动生图（支持表情差分与衣柜换装，默认关闭）', !!CFG.playerUseAiAvatar);
-      [cAuto, cExpr, cExprAuto, cExprChg, cOutfit, cInherit, cSkipEmpty, cPlayerAi].forEach(function (x) { accCore.body.appendChild(x.lb); });
+      [cAuto, cExpr, cExprAuto, cOutfit, cInherit, cPlayerAi, cSkipEmpty].forEach(function (x) { accCore.body.appendChild(x.lb); });
 
       var curRecentVal = (CFG.autoGenRecentFloors === undefined || CFG.autoGenRecentFloors === null || CFG.autoGenRecentFloors === '')
         ? 10
@@ -25605,8 +25505,30 @@
       };
       fFlNum.appendChild(inpRecentFl);
       rFloors.appendChild(fFlSel); rFloors.appendChild(fFlNum);
+      accCore.body.appendChild(rFloors);
+
+      accCore.body.appendChild(el(doc, 'div', 'dq-sec-title', '主角（char）角色卡封面兜底'));
+      var fFbMode = el(doc, 'div', 'dq-field');
+      var selFbMode = doc.createElement('select');
+      [
+        ['off', '关闭（默认，无图时显示高对比首字占位）'],
+        ['temp', '仅临时兜底（推荐：没图/生图中先显示封面，画完自动替换）'],
+        ['fixed', '固定用 char 封面不生图（省生图额度）']
+      ].forEach(function (p) {
+        var op = doc.createElement('option'); op.value = p[0]; op.textContent = p[1];
+        if ((CFG.mainCharFallbackMode || 'off') === p[0]) op.selected = true;
+        selFbMode.appendChild(op);
+      });
+      selFbMode.onchange = markDirty;
+      fFbMode.appendChild(selFbMode);
+      accCore.body.appendChild(fFbMode);
+
+      var coreAdvAcc = makeAcc(doc, '⚙️ 差分语言与主角匹配进阶选项', '一般保持默认即可', false);
+      coreAdvAcc.det.style.marginTop = '8px';
+      var cExprChg = makeChk('表情差分词通过 Change 字段传递（默认拼进 Prompt 最稳）', CFG.exprViaChange);
+      coreAdvAcc.body.appendChild(cExprChg.lb);
       var fOutLang = el(doc, 'div', 'dq-field');
-      fOutLang.style.marginTop = '8px';
+      fOutLang.style.marginTop = '6px';
       var lbOutLang = el(doc, 'label', '', '服装生图词语言偏好');
       var tipOutLang = findHelpTipForLabel('服装生图词语言偏好');
       if (tipOutLang) lbOutLang.appendChild(makeHelpQBtn(doc, '服装生图词语言偏好', tipOutLang));
@@ -25623,29 +25545,9 @@
       });
       selOutfitLang.onchange = markDirty;
       fOutLang.appendChild(selOutfitLang);
-      accCore.body.appendChild(rFloors);
-      accCore.body.appendChild(fOutLang);
-      accCore.body.appendChild(el(doc, 'div', 'dq-hint', '仅限制后台自动生图（最新楼层优先出图），不影响气泡排版与已缓存旧图显示；更早楼层的空头像/卡片随时可手动点一下单张补画。'));
-
-      accCore.body.appendChild(el(doc, 'div', 'dq-sec-title', '主角（char）角色卡封面兜底'));
-      var fFbMode = el(doc, 'div', 'dq-field');
-      var selFbMode = doc.createElement('select');
-      [
-        ['off', '关闭（默认，无图时显示高对比首字占位）'],
-        ['temp', '仅临时兜底（推荐：没图/断连/生图中先显示封面，画完自动替换）'],
-        ['fixed', '固定用 char 封面不生图（省生图额度）']
-      ].forEach(function (p) {
-        var op = doc.createElement('option'); op.value = p[0]; op.textContent = p[1];
-        if ((CFG.mainCharFallbackMode || 'off') === p[0]) op.selected = true;
-        selFbMode.appendChild(op);
-      });
-      selFbMode.onchange = markDirty;
-      fFbMode.appendChild(selFbMode);
-      accCore.body.appendChild(fFbMode);
-
+      coreAdvAcc.body.appendChild(fOutLang);
       var cLoose = makeChk('宽松匹配主角名（自动剥离角色卡名里的【】/（）/·姓氏装饰）', CFG.mainCharLooseMatch !== false);
-      accCore.body.appendChild(cLoose.lb);
-
+      coreAdvAcc.body.appendChild(cLoose.lb);
       var fAlias = el(doc, 'div', 'dq-field');
       fAlias.appendChild(el(doc, 'label', '', '主角额外别名（可选，逗号分隔，不影响群像 NPC）'));
       var inpAlias = doc.createElement('input');
@@ -25653,48 +25555,33 @@
       inpAlias.placeholder = '例如: 文森特, 小文';
       inpAlias.oninput = markDirty;
       fAlias.appendChild(inpAlias);
-      accCore.body.appendChild(fAlias);
-      accCore.body.appendChild(el(doc, 'div', 'dq-hint', '遇到封面是风景图的角色卡：点开主角头像弹窗即可一键勾选「本卡跳过封面兜底」，或直接上传一张人像盖过封面。'));
+      coreAdvAcc.body.appendChild(fAlias);
+      accCore.body.appendChild(coreAdvAcc.det);
       body.appendChild(accCore.det);
 
-      // 2) 独立生图通道（联动智绘姬 st-chatu8）
-      var accRoute = makeAcc(doc, '🎯 独立生图通道（头像 / 表情包 / 照片）', '支持 NAI V4.5', false);
+      // 2) 通道、画风串与模型档案（头像通道与分档画风统一于此；表情包/照片通道在 TAB 3，避免重复）
+      var accRoute = makeAcc(doc, '🎨 头像通道 & 分档画风 / 模型档案', getRouteMeta(CFG.avatarRoute).short, false);
       var stDet = findStChatu8Settings();
       accRoute.body.appendChild(el(doc, 'div', stDet ? 'dq-alert ok' : 'dq-hint',
         stDet ? ('✓ 已识别智绘姬（' + stDet.key + '）· 当前模式：' + (stDet.cfg.mode || '?') + ' · 模型：' + (stDet.cfg.novelaimode || '?') + ' · Token：' + (hasValidNovelAiToken(stDet.cfg) ? '已配置 ✓' : '未配置'))
               : '未在 extensionSettings 中检测到智绘姬配置对象（将正常通过事件总线调用当前生图后端）。'));
 
-      function makeRouteSel(lbl, cur) {
-        var box = el(doc, 'div', 'dq-field');
-        box.appendChild(el(doc, 'label', '', lbl));
-        var s = doc.createElement('select');
-        ROUTE_OPTIONS.forEach(function (o) {
-          var op = doc.createElement('option'); op.value = o.id; op.textContent = o.label;
-          if ((cur || 'follow') === o.id) op.selected = true;
-          s.appendChild(op);
-        });
-        s.onchange = markDirty;
-        box.appendChild(s);
-        return { box: box, sel: s };
-      }
-      var selAvR = makeRouteSel('对话头像通道', CFG.avatarRoute);
-      var selStkR = makeRouteSel('Q 版表情包通道（推荐 V4.5 省 V5 电量）', CFG.stickerRoute);
-      var selPhR = makeRouteSel('聊天照片卡通道', CFG.photoRoute);
+      var boxAvR = el(doc, 'div', 'dq-field');
+      boxAvR.appendChild(el(doc, 'label', '', '对话头像通道（表情包/照片通道在「聊天富文本」页设置）'));
+      var selAvRSel = doc.createElement('select');
+      ROUTE_OPTIONS.forEach(function (o) {
+        var op = doc.createElement('option'); op.value = o.id; op.textContent = o.label;
+        if ((CFG.avatarRoute || 'follow') === o.id) op.selected = true;
+        selAvRSel.appendChild(op);
+      });
+      selAvRSel.onchange = markDirty;
+      boxAvR.appendChild(selAvRSel);
+      var selAvR = { box: boxAvR, sel: selAvRSel };
       accRoute.body.appendChild(selAvR.box);
-      accRoute.body.appendChild(selStkR.box);
-      accRoute.body.appendChild(selPhR.box);
-      var btnAllV45 = el(doc, 'button', 'dq-btn', '⚡ 一键切 V4.5 三通道（正文留 V5 · 关 Vibe 防卡死）');
-      btnAllV45.type = 'button';
-      btnAllV45.style.marginTop = '6px';
-      btnAllV45.style.width = '100%';
-      btnAllV45.style.whiteSpace = 'normal';
-      btnAllV45.style.lineHeight = '1.35';
-      btnAllV45.style.height = 'auto';
-      btnAllV45.style.padding = '8px 10px';
-      btnAllV45.style.textAlign = 'center';
-      accRoute.body.appendChild(btnAllV45);
+
       var fAvVibe = el(doc, 'div', 'dq-field');
-      fAvVibe.appendChild(el(doc, 'label', '', '🎨 对话头像 Vibe 联动（公益站 V4.5 卡超时请选「🚫 本次关闭 Vibe」）'));
+      fAvVibe.style.marginTop = '6px';
+      fAvVibe.appendChild(el(doc, 'label', '', '对话头像 Vibe 联动（V4.5 超时请选「🚫 本次关闭 Vibe」）'));
       var selAvVibe = doc.createElement('select');
       buildChatu8VibeSelectPairs(CFG.avatarVibeMode || 'follow').forEach(function (p) {
         var op = doc.createElement('option'); op.value = p[0]; op.textContent = p[1];
@@ -25704,66 +25591,161 @@
       selAvVibe.onchange = function () { CFG.avatarVibeMode = selAvVibe.value; saveCfg(); };
       fAvVibe.appendChild(selAvVibe);
       accRoute.body.appendChild(fAvVibe);
-      var fPhVibe = el(doc, 'div', 'dq-field');
-      fPhVibe.appendChild(el(doc, 'label', '', '📸 聊天照片卡 Vibe 联动（公益站 V4.5 卡超时请选「🚫 本次关闭 Vibe」）'));
-      var selPhVibe = doc.createElement('select');
-      buildChatu8VibeSelectPairs(CFG.photoVibeMode || 'follow').forEach(function (p) {
-        var op = doc.createElement('option'); op.value = p[0]; op.textContent = p[1];
-        if ((CFG.photoVibeMode || 'follow') === p[0]) op.selected = true;
-        selPhVibe.appendChild(op);
-      });
-      selPhVibe.onchange = function () { CFG.photoVibeMode = selPhVibe.value; saveCfg(); };
-      fPhVibe.appendChild(selPhVibe);
-      accRoute.body.appendChild(fPhVibe);
+
+      var btnAllV45 = el(doc, 'button', 'dq-btn', '⚡ 一键全切 V4.5 三通道（头像/表情包/照片全走 V4.5 · 关 Vibe 防卡死）');
+      btnAllV45.type = 'button';
+      btnAllV45.style.cssText = 'margin-top:6px;width:100%;white-space:normal;line-height:1.35;height:auto;padding:8px 10px;text-align:center';
       btnAllV45.onclick = function () {
         CFG.avatarRoute = 'nai45-full';
         CFG.stickerRoute = 'nai45-full';
         CFG.photoRoute = 'nai45-full';
         CFG.avatarVibeMode = 'off';
+        CFG.stickerVibeMode = 'off';
         CFG.photoVibeMode = 'off';
-        CFG.stickerDisableVibe = true;
         CFG.stickerWidth = 1024;
         CFG.stickerHeight = 1024;
         CFG.stickerCacheSize = 1024;
         CFG.stickerSteps = 28;
         CFG.v45CrispPreset = true;
         selAvR.sel.value = 'nai45-full';
-        selStkR.sel.value = 'nai45-full';
-        selPhR.sel.value = 'nai45-full';
         selAvVibe.value = 'off';
-        selPhVibe.value = 'off';
         saveCfg();
-        showToast('已一键切 V4.5 三通道并关闭头像/照片 Vibe（防公益站卡死），正文保持 V5！', 'ok');
+        showToast('已一键切 V4.5 三通道并关闭 Vibe（防卡死），正文保持 V5！', 'ok');
       };
-      var cV45Crisp = makeChk('✨ V4.5 官网对齐参数保护（V5 切 V4.5 自动对齐 karras + Scale 5 + cfg_rescale 0 + 规整官方 UC 枚举 + 关闭随机预设，回包后安全还原 V5）', CFG.v45CrispPreset !== false);
+      accRoute.body.appendChild(btnAllV45);
+
+      accRoute.body.appendChild(el(doc, 'div', 'dq-sec-title', '女 / 男 / 其他 分档画风串与配置档案'));
+      accRoute.body.appendChild(el(doc, 'div', 'dq-hint', '命中哪档就只发哪档画风串并临时套用档案参数（模型/采样/噪点表/PG/PGR/步数），出图后秒还原。'));
+      var accSplitUI = {};
+      function buildSplitCard(genderKey, title) {
+        var bind = getStyleBindingByGender(genderKey);
+        var box = el(doc, 'div', 'dq-ap-card');
+        var hd = el(doc, 'div', 'dq-ap-head');
+        hd.appendChild(el(doc, 'span', 'dq-ap-name', title));
+        box.appendChild(hd);
+        var selSrc = doc.createElement('select');
+        selSrc.style.cssText = 'width:100%;margin:4px 0;padding:4px 7px;border-radius:8px;border:1px solid var(--dq-ui-border-strong);background:var(--dq-ui-card);color:var(--dq-ui-text);font-size:12px';
+        [['follow', '跟随智绘姬（不覆盖）'], ['preset', '用智绘姬提示词预设'], ['text', '自定义画风串'], ['off', '不使用画风串（隔离掉智绘姬的）']].forEach(function (p) {
+          var op = doc.createElement('option'); op.value = p[0]; op.textContent = p[1];
+          if (bind.source === p[0]) op.selected = true; selSrc.appendChild(op);
+        });
+        box.appendChild(selSrc);
+        var selPreset = doc.createElement('select');
+        selPreset.style.cssText = 'width:100%;margin:4px 0;padding:4px 7px;border-radius:8px;border:1px solid var(--dq-ui-border-strong);background:var(--dq-ui-card);color:var(--dq-ui-text);font-size:12px';
+        var bank = readChatu8StyleBank();
+        var op0 = doc.createElement('option'); op0.value = ''; op0.textContent = bank.ok ? '（选择智绘姬里的画风串预设）' : '（未检测到智绘姬提示词预设）';
+        selPreset.appendChild(op0);
+        bank.list.forEach(function (it) {
+          var op = doc.createElement('option'); op.value = it.name;
+          op.textContent = it.name + (it.name === bank.active ? ' ← 当前' : '') + '（' + it.posLen + ' 字）';
+          if (bind.preset === it.name) op.selected = true;
+          selPreset.appendChild(op);
+        });
+        box.appendChild(selPreset);
+        var ta = doc.createElement('textarea');
+        ta.rows = 2;
+        ta.value = bind.text || '';
+        ta.placeholder = '自定义画风串（支持 -1.2::词:: 权重写法）';
+        box.appendChild(ta);
+        var selProf = doc.createElement('select');
+        selProf.style.cssText = 'width:100%;margin:4px 0;padding:4px 7px;border-radius:8px;border:1px solid var(--dq-ui-border-strong);background:var(--dq-ui-card);color:var(--dq-ui-text);font-size:12px';
+        var pbank = readChatu8ProfileBank();
+        var po0 = doc.createElement('option'); po0.value = ''; po0.textContent = pbank.ok ? ('跟随智绘姬当前档案（' + (pbank.active || '未选') + '）') : '（未检测到配置档案）';
+        selProf.appendChild(po0);
+        pbank.list.forEach(function (it) {
+          var op = doc.createElement('option'); op.value = it.name;
+          op.textContent = it.name + '（' + (it.model || '?') + ' · ' + (it.sampler || '?') + '）';
+          if (bind.profileName === it.name) op.selected = true;
+          selProf.appendChild(op);
+        });
+        box.appendChild(selProf);
+        var status = el(doc, 'div', 'dq-hint', '');
+        status.style.cssText = 'white-space:pre-wrap;word-break:break-word;background:var(--dq-ui-bg);padding:5px 8px;border-radius:8px;margin:4px 0';
+        box.appendChild(status);
+        function currentBinding() {
+          return {
+            source: selSrc.value,
+            preset: selPreset.value,
+            text: ta.value,
+            profileMode: selProf.value ? 'custom' : 'follow',
+            profileName: selProf.value || ''
+          };
+        }
+        function refreshStatus() {
+          var b = currentBinding();
+          var st = b.source === 'preset' ? ('预设「' + (b.preset || '未选') + '」') : (b.source === 'text' ? ('自定义 ' + b.text.length + ' 字') : (b.source === 'follow' ? '跟随智绘姬' : '不使用'));
+          var pf = b.profileMode === 'custom' ? ('档案「' + b.profileName + '」') : '档案跟随智绘姬';
+          status.textContent = '画风：' + st + ' · ' + pf;
+        }
+        function sync() {
+          setStyleBindingByGender(genderKey, currentBinding());
+          saveCfg();
+          refreshStatus();
+        }
+        selSrc.onchange = sync;
+        selPreset.onchange = function () { if (selSrc.value !== 'preset') selSrc.value = 'preset'; sync(); };
+        ta.onchange = sync;
+        selProf.onchange = sync;
+        refreshStatus();
+        var btnPrev = el(doc, 'button', 'dq-btn sm', '🔍 预览本档（提示词 + 参数）');
+        btnPrev.type = 'button';
+        btnPrev.onclick = function () {
+          var sample = genderKey === 'male' ? '1boy, black hair, scar' : (genderKey === 'fem' ? '1girl, long hair' : '1other, short hair');
+          var hint2 = genderKey === 'male' ? 'm' : (genderKey === 'fem' ? 'f' : 'other');
+          openFinalPreviewModal('', sample, '', currentBinding(), hint2, true);
+        };
+        box.appendChild(btnPrev);
+        accSplitUI[genderKey] = { box: box, refresh: refreshStatus };
+        accRoute.body.appendChild(box);
+      }
+      buildSplitCard('fem', '👩 女角色画风串 + 档案');
+      buildSplitCard('male', '👨 男角色画风串 + 档案');
+      buildSplitCard('other', '❓ 其他 / 未知性别画风串 + 档案');
+
+      var btnSplitFollow = el(doc, 'button', 'dq-btn sm', '🔄 三档画风/档案全部恢复跟随智绘姬');
+      btnSplitFollow.type = 'button';
+      btnSplitFollow.style.marginTop = '6px';
+      btnSplitFollow.onclick = function () {
+        ['fem', 'male', 'other'].forEach(function (g) {
+          setStyleBindingByGender(g, { source: 'follow', preset: '', text: '', profileMode: 'follow', profileName: '' });
+        });
+        saveCfg();
+        openManagerModal('gen');
+        showToast('三档已全部恢复跟随智绘姬', 'ok');
+      };
+      accRoute.body.appendChild(btnSplitFollow);
+
+      var routeAdvAcc = makeAcc(doc, '⚙️ 通道隔离、V4.5 参数与纯净模式微调', '一般保持默认即可', false);
+      routeAdvAcc.det.style.marginTop = '8px';
+      var cKeepRaw = makeChk('保留画风串原始权重（不把 5 降成 1.8、不合并重复词）', CFG.avatarKeepStyleRaw !== false);
+      cKeepRaw.ck.onchange = function () { CFG.avatarKeepStyleRaw = !!cKeepRaw.ck.checked; saveCfg(); };
+      var cPure = makeChk('纯净模式：保留外貌+服装+情绪词，跳过构图后缀与防废词', CFG.avatarPureMode === true);
+      cPure.ck.onchange = function () { CFG.avatarPureMode = !!cPure.ck.checked; saveCfg(); };
+      var cSizeFollow = makeChk('头像尺寸跟随智绘姬当前宽高（默认用本脚本宽高）', CFG.avatarSizeFollowChatu8 === true);
+      cSizeFollow.ck.onchange = function () { CFG.avatarSizeFollowChatu8 = !!cSizeFollow.ck.checked; saveCfg(); };
+      var cV45Crisp = makeChk('✨ V4.5 官网对齐参数保护（karras + Scale 5 + cfg_rescale 0 + 官方 UC）', CFG.v45CrispPreset !== false);
       cV45Crisp.ck.onchange = function () { CFG.v45CrispPreset = !!cV45Crisp.ck.checked; saveCfg(); };
-      accRoute.body.appendChild(cV45Crisp.lb);
-      var cGenderLock = makeChk('🛡️ 头像防性转/防娘化 UC 护盾（男角自动向负面注入 1girl/dress/skirt，防随机 Vibe 串性别）', CFG.avatarGenderLockGuard !== false);
+      var cGenderLock = makeChk('🛡️ 头像防性转/防娘化 UC 护盾（男角自动防裙装/女体词）', CFG.avatarGenderLockGuard !== false);
       cGenderLock.ck.onchange = function () { CFG.avatarGenderLockGuard = !!cGenderLock.ck.checked; saveCfg(); };
-      accRoute.body.appendChild(cGenderLock.lb);
-      var cModeSw = makeChk('智绘姬当前为本地/其他后端时，允许临时切到 NovelAI 模式（需已在智绘姬填过 Token）', CFG.routeAllowModeSwitch);
-      accRoute.body.appendChild(cModeSw.lb);
-      accRoute.body.appendChild(el(doc, 'div', 'dq-hint', '安全保障：临时切换仅存在于内存，绝不写入酒馆设置文件；单次出图完成/失败/超时/中止后立刻原样恢复。'));
+      var cModeSw = makeChk('智绘姬当前为本地后端时允许临时切到 NovelAI（需已填 Token）', CFG.routeAllowModeSwitch);
+      [cKeepRaw, cPure, cSizeFollow, cV45Crisp, cGenderLock, cModeSw].forEach(function (x) { routeAdvAcc.body.appendChild(x.lb); });
+      accRoute.body.appendChild(routeAdvAcc.det);
       body.appendChild(accRoute.det);
 
-      // 3) 同人图鉴 & DNA 档案联动
+      // 3) 联动、冷却与提示词
       var _apiSt = getFanworkAtlasAPI();
       var _apiCnt = 0;
       try { _apiCnt = _apiSt && _apiSt.getStats ? (_apiSt.getStats().chars || 0) : 0; } catch (e) {}
-      var accLink = makeAcc(doc, '🔗 同人图鉴 & DNA 档案联动', (_apiSt ? '图鉴✓ ' : '') + (getDnaExtensionData() ? 'DNA✓' : ''), false);
-      var cAtlas = makeChk('优先联动「同人图鉴」自动查精准英文 tag ' + (_apiSt ? ('（已连 API · ' + _apiCnt + ' 人 ✓）') : '（未检测到 API，自动走绿灯书）'), CFG.enableFanworkAtlas !== false);
+      var accPrompt = makeAcc(doc, '🔗 联动、防封冷却与分辨率提示词', (CFG.width || 1024) + '×' + (CFG.height || 1024) + (_apiSt ? ' · 图鉴✓' : '') + (getDnaExtensionData() ? ' · DNA✓' : ''), false);
+      var cAtlas = makeChk('优先联动「同人图鉴」自动查精准英文 tag ' + (_apiSt ? ('（已连 · ' + _apiCnt + ' 人 ✓）') : '（未检测到）'), CFG.enableFanworkAtlas !== false);
       var cDna = makeChk('联动「角色 DNA 档案库」同步核心外貌与兜底服装 ' + (getDnaExtensionData() ? '（已检测到 ✓）' : '（未检测到）'), CFG.enableDnaArchive !== false);
-      accLink.body.appendChild(cAtlas.lb);
-      accLink.body.appendChild(cDna.lb);
-      body.appendChild(accLink.det);
-
-      // 4) 避让正文插图 & 防检测节奏
-      var accPace = makeAcc(doc, '🛡️ 避让正文插图 & 冷却节奏', CFG.cooldownMinSec + '~' + (Number(CFG.cooldownMinSec) + Number(CFG.cooldownJitterSec)) + 's', false);
       var cYield = makeChk('正文异步插图期间自动暂停避让（防并发撞车）', CFG.yieldToExternal);
       var cStream = makeChk('流式输出期间错峰抢先画头像（零撞车）', CFG.streamPreGen !== false);
-      var cNaiSafe = makeChk('🛡️ NovelAI 防封护盾（下限 4~7s + 每 8 张轻休 + 429 指数退避 + 多标签页互斥）', CFG.naiSafePaceGuard !== false);
-      accPace.body.appendChild(cYield.lb); accPace.body.appendChild(cStream.lb); accPace.body.appendChild(cNaiSafe.lb);
+      var cNaiSafe = makeChk('🛡️ NovelAI 防封护盾（间隔下限 + 连画轻休 + 429 退避 + 跨页锁）', CFG.naiSafePaceGuard !== false);
+      [cAtlas, cDna, cYield, cStream, cNaiSafe].forEach(function (x) { accPrompt.body.appendChild(x.lb); });
+
       var rPace = el(doc, 'div', 'dq-row3');
+      rPace.style.marginTop = '6px';
       var fStart = el(doc, 'div', 'dq-field'); fStart.appendChild(el(doc, 'label', '', '首图避让(秒)'));
       var inpStart = doc.createElement('input'); inpStart.type = 'number'; inpStart.min = '0'; inpStart.value = CFG.startDelaySec; inpStart.oninput = markDirty;
       fStart.appendChild(inpStart);
@@ -25774,12 +25756,9 @@
       var inpJit = doc.createElement('input'); inpJit.type = 'number'; inpJit.min = '0'; inpJit.value = CFG.cooldownJitterSec; inpJit.oninput = markDirty;
       fJit.appendChild(inpJit);
       rPace.appendChild(fStart); rPace.appendChild(fCd); rPace.appendChild(fJit);
-      accPace.body.appendChild(rPace);
-      accPace.body.appendChild(el(doc, 'div', 'dq-hint', 'NovelAI 建议保持防封护盾开启（锁定 4~7s 下限、每连画 8 张轻休 10~18s、超过 45s 自动重置计数、连画 30 张暂歇、429 按 30→60→120s 指数退避且连错 3 次熔断）；本地 SD/ComfyUI 不受限制。'));
-      body.appendChild(accPace.det);
+      accPrompt.body.appendChild(rPace);
 
-      // 5) 分辨率、高清冷库与全局提示词
-      var accPrompt = makeAcc(doc, '🖼️ 分辨率、缓存与提示词', (CFG.width || 1024) + '×' + (CFG.height || 1024), false);
+      accPrompt.body.appendChild(el(doc, 'div', 'dq-sec-title', '分辨率与本地缓存'));
       var fScope = el(doc, 'div', 'dq-field');
       fScope.appendChild(el(doc, 'label', '', '头像缓存隔离方式'));
       var selScope = doc.createElement('select');
@@ -25866,21 +25845,6 @@
       });
       fSuf.appendChild(sufBar); accPrompt.body.appendChild(fSuf);
 
-      var cStripLow = makeChk('自动过滤下半身/鞋袜/身高词（防大头+全身设定图）', CFG.stripLowerBodyTags !== false);
-      var cAnti = makeChk('防多视角设定图 / 拼贴保护', CFG.antiRefSheet !== false);
-      accPrompt.body.appendChild(cStripLow.lb); accPrompt.body.appendChild(cAnti.lb);
-      var taAnti = doc.createElement('textarea'); taAnti.style.minHeight = '42px'; taAnti.style.marginBottom = '6px';
-      taAnti.value = CFG.antiRefSheetTags != null ? CFG.antiRefSheetTags : DEFAULT_CFG.antiRefSheetTags;
-      taAnti.oninput = markDirty;
-      var fAntiBox = el(doc, 'div', 'dq-field'); fAntiBox.appendChild(taAnti); accPrompt.body.appendChild(fAntiBox);
-
-      var cAntiSc = makeChk('防纯风景 / 空镜无人保护（NovelAI 负权重）', CFG.antiScenery !== false);
-      accPrompt.body.appendChild(cAntiSc.lb);
-      var inpAntiSc = doc.createElement('input'); inpAntiSc.type = 'text';
-      inpAntiSc.value = CFG.antiSceneryTags != null ? CFG.antiSceneryTags : DEFAULT_CFG.antiSceneryTags;
-      inpAntiSc.oninput = markDirty;
-      var fASc = el(doc, 'div', 'dq-field'); fASc.appendChild(inpAntiSc); accPrompt.body.appendChild(fASc);
-
       var fAvNeg = el(doc, 'div', 'dq-field');
       fAvNeg.style.marginTop = '6px';
       var avNegRow = el(doc, 'div', 'dq-lbl-row');
@@ -25952,139 +25916,28 @@
       fAvNeg.appendChild(taAvNeg);
       accPrompt.body.appendChild(fAvNeg);
 
+      var promptAdvAcc = makeAcc(doc, '⚙️ 防废图保护词与 Change 高级自定义', '一般保持默认即可', false);
+      promptAdvAcc.det.style.marginTop = '8px';
+      var cStripLow = makeChk('自动过滤下半身/鞋袜/身高词（防大头+全身设定图）', CFG.stripLowerBodyTags !== false);
+      var cAnti = makeChk('防多视角设定图 / 拼贴保护', CFG.antiRefSheet !== false);
+      promptAdvAcc.body.appendChild(cStripLow.lb); promptAdvAcc.body.appendChild(cAnti.lb);
+      var taAnti = doc.createElement('textarea'); taAnti.style.minHeight = '42px'; taAnti.style.marginBottom = '6px';
+      taAnti.value = CFG.antiRefSheetTags != null ? CFG.antiRefSheetTags : DEFAULT_CFG.antiRefSheetTags;
+      taAnti.oninput = markDirty;
+      var fAntiBox = el(doc, 'div', 'dq-field'); fAntiBox.appendChild(taAnti); promptAdvAcc.body.appendChild(fAntiBox);
+      var cAntiSc = makeChk('防纯风景 / 空镜无人保护（NovelAI 负权重）', CFG.antiScenery !== false);
+      promptAdvAcc.body.appendChild(cAntiSc.lb);
+      var inpAntiSc = doc.createElement('input'); inpAntiSc.type = 'text';
+      inpAntiSc.value = CFG.antiSceneryTags != null ? CFG.antiSceneryTags : DEFAULT_CFG.antiSceneryTags;
+      inpAntiSc.oninput = markDirty;
+      var fASc = el(doc, 'div', 'dq-field'); fASc.appendChild(inpAntiSc); promptAdvAcc.body.appendChild(fASc);
       var fChg = el(doc, 'div', 'dq-field'); fChg.appendChild(el(doc, 'label', '', '全局 Change 参数（留空不传）'));
       var inpChg = doc.createElement('input'); inpChg.type = 'text'; inpChg.value = CFG.changePrompt || ''; inpChg.oninput = markDirty;
-      fChg.appendChild(inpChg); accPrompt.body.appendChild(fChg);
+      fChg.appendChild(inpChg); promptAdvAcc.body.appendChild(fChg);
+      accPrompt.body.appendChild(promptAdvAcc.det);
       body.appendChild(accPrompt.det);
 
-
-      // 5.4) v41.61 分档画风串 + 配置档案（女 / 男 / 其他）
-      var accSplit = makeAcc(doc, '🎨 画风串 + 模型档案（女 / 男 / 其他）', '每档画风串与档案成对', false);
-      accSplit.body.appendChild(el(doc, 'div', 'dq-hint', '画风串来自智绘姬「提示词预设」，档案来自智绘姬「配置档案」。命中哪档就只发哪档，直接替换智绘姬当前画风串；档案套用：模型、采样方式、噪点表、PG、PGR、步数；分辨率始终用本脚本「分辨率、缓存与提示词」里的宽高（勾选「尺寸跟随智绘姬」时用智绘姬宽高）。'));
-      var accSplitUI = {};
-      function buildSplitCard(genderKey, title, hint) {
-        var bind = getStyleBindingByGender(genderKey);
-        var box = el(doc, 'div', 'dq-ap-card');
-        var hd = el(doc, 'div', 'dq-ap-head');
-        hd.appendChild(el(doc, 'span', 'dq-ap-name', title));
-        box.appendChild(hd);
-        var selSrc = doc.createElement('select');
-        selSrc.style.cssText = 'width:100%;margin:4px 0;padding:4px 7px;border-radius:8px;border:1px solid var(--dq-ui-border-strong);background:var(--dq-ui-card);color:var(--dq-ui-text);font-size:12px';
-        [['follow', '跟随智绘姬（不覆盖）'], ['preset', '用智绘姬提示词预设'], ['text', '自定义画风串'], ['off', '不使用画风串（隔离掉智绘姬的）']].forEach(function (p) {
-          var op = doc.createElement('option'); op.value = p[0]; op.textContent = p[1];
-          if (bind.source === p[0]) op.selected = true; selSrc.appendChild(op);
-        });
-        box.appendChild(selSrc);
-        var selPreset = doc.createElement('select');
-        selPreset.style.cssText = 'width:100%;margin:4px 0;padding:4px 7px;border-radius:8px;border:1px solid var(--dq-ui-border-strong);background:var(--dq-ui-card);color:var(--dq-ui-text);font-size:12px';
-        var bank = readChatu8StyleBank();
-        var op0 = doc.createElement('option'); op0.value = ''; op0.textContent = bank.ok ? '（选择智绘姬里的画风串预设）' : '（未检测到智绘姬提示词预设）';
-        selPreset.appendChild(op0);
-        bank.list.forEach(function (it) {
-          var op = doc.createElement('option'); op.value = it.name;
-          op.textContent = it.name + (it.name === bank.active ? ' ← 当前' : '') + '（' + it.posLen + ' 字）';
-          if (bind.preset === it.name) op.selected = true;
-          selPreset.appendChild(op);
-        });
-        box.appendChild(selPreset);
-        var ta = doc.createElement('textarea');
-        ta.rows = 3;
-        ta.value = bind.text || '';
-        ta.placeholder = '自定义画风串（整段粘贴，支持 -1.2::词:: 权重写法）';
-        box.appendChild(ta);
-        var selProf = doc.createElement('select');
-        selProf.style.cssText = 'width:100%;margin:4px 0;padding:4px 7px;border-radius:8px;border:1px solid var(--dq-ui-border-strong);background:var(--dq-ui-card);color:var(--dq-ui-text);font-size:12px';
-        var pbank = readChatu8ProfileBank();
-        var po0 = doc.createElement('option'); po0.value = ''; po0.textContent = pbank.ok ? ('跟随智绘姬当前档案（' + (pbank.active || '未选') + '）') : '（未检测到配置档案）';
-        selProf.appendChild(po0);
-        pbank.list.forEach(function (it) {
-          var op = doc.createElement('option'); op.value = it.name;
-          op.textContent = it.name + '（' + (it.model || '?') + ' · ' + (it.sampler || '?') + '）';
-          if (bind.profileName === it.name) op.selected = true;
-          selProf.appendChild(op);
-        });
-        box.appendChild(selProf);
-        var status = el(doc, 'div', 'dq-hint', '');
-        status.style.cssText = 'white-space:pre-wrap;word-break:break-word;background:var(--dq-ui-bg);padding:5px 8px;border-radius:8px;margin:4px 0';
-        box.appendChild(status);
-        function currentBinding() {
-          return {
-            source: selSrc.value,
-            preset: selPreset.value,
-            text: ta.value,
-            profileMode: selProf.value ? 'custom' : 'follow',
-            profileName: selProf.value || ''
-          };
-        }
-        function refreshStatus() {
-          var b = currentBinding();
-          var st = b.source === 'preset' ? ('预设「' + (b.preset || '未选') + '」') : (b.source === 'text' ? ('自定义 ' + b.text.length + ' 字') : (b.source === 'follow' ? '跟随智绘姬' : '不使用'));
-          var pf = b.profileMode === 'custom' ? ('档案「' + b.profileName + '」') : '档案跟随智绘姬';
-          status.textContent = '画风：' + st + '\n' + pf;
-        }
-        function sync() {
-          setStyleBindingByGender(genderKey, currentBinding());
-          saveCfg();
-          refreshStatus();
-        }
-        selSrc.onchange = sync;
-        selPreset.onchange = function () { if (selSrc.value !== 'preset') selSrc.value = 'preset'; sync(); };
-        ta.onchange = sync;
-        selProf.onchange = sync;
-        refreshStatus();
-        var btnPrev = el(doc, 'button', 'dq-btn sm', '🔍 预览本档（提示词 + 参数）');
-        btnPrev.type = 'button';
-        btnPrev.onclick = function () {
-          var sample = genderKey === 'male' ? '1boy, black hair, scar' : (genderKey === 'fem' ? '1girl, long hair' : '1other, short hair');
-          var hint2 = genderKey === 'male' ? 'm' : (genderKey === 'fem' ? 'f' : 'other');
-          openFinalPreviewModal('', sample, '', currentBinding(), hint2, true);
-        };
-        box.appendChild(btnPrev);
-        accSplitUI[genderKey] = { box: box, refresh: refreshStatus };
-        accSplit.body.appendChild(box);
-      }
-      buildSplitCard('fem', '👩 女角色画风串 + 档案', '');
-      buildSplitCard('male', '👨 男角色画风串 + 档案', '');
-      buildSplitCard('other', '❓ 其他 / 未知性别画风串 + 档案', '');
-      var cKeepRaw = makeChk('保留画风串原始权重（不把 5 降成 1.8、不合并重复词、不自动补 ::）', CFG.avatarKeepStyleRaw !== false);
-      cKeepRaw.ck.onchange = function () { CFG.avatarKeepStyleRaw = !!cKeepRaw.ck.checked; saveCfg(); };
-      accSplit.body.appendChild(cKeepRaw.lb);
-      var cPure = makeChk('纯净模式：只发外貌词 + 画风串（不加构图后缀 / 防设定图 / 防风景 / 表情词）', CFG.avatarPureMode === true);
-      cPure.ck.onchange = function () { CFG.avatarPureMode = !!cPure.ck.checked; saveCfg(); };
-      accSplit.body.appendChild(cPure.lb);
-      var cSizeFollow = makeChk('头像尺寸跟随智绘姬当前宽高（默认用「宽度 / 高度」）', CFG.avatarSizeFollowChatu8 === true);
-      cSizeFollow.ck.onchange = function () { CFG.avatarSizeFollowChatu8 = !!cSizeFollow.ck.checked; saveCfg(); };
-      accSplit.body.appendChild(cSizeFollow.lb);
-      var btnParity = el(doc, 'button', 'dq-btn sm', '🟰 完全等同智绘姬（画风/档案/尺寸全跟随 + 纯净模式）');
-      btnParity.type = 'button';
-      btnParity.style.marginTop = '6px';
-      btnParity.onclick = function () {
-        ['fem', 'male', 'other'].forEach(function (g) {
-          setStyleBindingByGender(g, { source: 'follow', preset: '', text: '', profileMode: 'follow', profileName: '' });
-        });
-        CFG.avatarPureMode = true;
-        CFG.avatarSizeFollowChatu8 = true;
-        saveCfg();
-        showToast('已切到完全跟随智绘姬：不替换画风、不用档案、纯净模式、尺寸跟随；刷新面板后生效', 'ok');
-      };
-      accSplit.body.appendChild(btnParity);
-      var btnSplitFollow = el(doc, 'button', 'dq-btn sm', '⚡ 三档全部跟随智绘姬');
-      btnSplitFollow.type = 'button';
-      btnSplitFollow.style.marginTop = '6px';
-      btnSplitFollow.onclick = function () {
-        ['fem', 'male', 'other'].forEach(function (g) {
-          setStyleBindingByGender(g, { source: 'follow', preset: '', text: '', profileMode: 'follow', profileName: '' });
-        });
-        CFG.avatarPureMode = false;
-        saveCfg();
-        showToast('三档已全部恢复跟随智绘姬，刷新面板后生效', 'ok');
-      };
-      accSplit.body.appendChild(btnSplitFollow);
-      body.appendChild(accSplit.det);
-
-
-
-      // 6) 排除词 & 悬浮球
+      // 4) 排除词 & 悬浮球
       var accMisc = makeAcc(doc, '🔮 悬浮球 & 排除词', CFG.showFab ? '悬浮球开' : '已隐藏', false);
       var cShowFab = makeChk('显示悬浮球（隐藏后可从魔法棒 / 三条杠 / 点任意头像打开）', CFG.showFab);
       var cSnapFab = makeChk('拖动后自动贴边吸附（默认关闭，开启后松手自动贴左右边）', CFG.fabSnapEdge === true);
@@ -26162,13 +26015,10 @@
         CFG.playerUseAiAvatar = !!cPlayerAi.ck.checked;
         CFG.autoGenRecentFloors = Math.max(0, parseInt(inpRecentFl.value, 10) || 0);
         CFG.mainCharFallbackMode = selFbMode.value;
-        CFG.useCardAvatarForMainChar = (selFbMode.value === 'fixed');
         CFG.mainCharLooseMatch = cLoose.ck.checked;
         CFG.mainCharAliases = inpAlias.value.trim();
 
         CFG.avatarRoute = selAvR.sel.value;
-        CFG.stickerRoute = selStkR.sel.value;
-        CFG.photoRoute = selPhR.sel.value;
         CFG.routeAllowModeSwitch = cModeSw.ck.checked;
 
         CFG.enableFanworkAtlas = cAtlas.ck.checked;
