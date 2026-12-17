@@ -12,19 +12,8 @@
 
 ## 安装
 
-### 方式一：下载 JSON 导入
-
-1. 下载：[dq-universal-avatar-v41.77.json](https://raw.githubusercontent.com/1665864394y-collab/tavern-avatar-script/main/dq-universal-avatar-v41.77.json)（右键另存为，或打开后 Ctrl+S）。
-2. 酒馆 → 扩展/脚本管理 → 导入该 JSON。
-3. 刷新酒馆页面。
-4. **删掉旧的同名脚本版本**（v40.85、作者 v41.6 等），避免两个脚本同时跑。
-
-### 方式二：命令行下载
-
-```bash
-curl -L -o dq-universal-avatar-v41.77.json \
-  https://raw.githubusercontent.com/1665864394y-collab/tavern-avatar-script/main/dq-universal-avatar-v41.77.json
-```
+用下面的「一行安装」：酒馆助手 → 脚本库 → 新建脚本，内容填 `import` 那一行，保存并启用，刷新酒馆。
+（旧的 JSON 导出件不再提供；脚本库里的旧版本先删掉，避免两个同时跑。）
 
 ## 用法
 
@@ -49,14 +38,6 @@ curl -L -o dq-universal-avatar-v41.77.json \
 
 - 头像尺寸跟随智绘姬时，切 V4.5 通道仍受 ≤1024×1024 / ≤28 步限制。
 - 角色弹窗内的「画风串 + 档案」专属覆盖 UI、`profileCheck` 诊断界面尚未搬入。
-
-
-## 导入失败怎么办
-
-1. **先删旧脚本**：酒馆助手 → 脚本库，把 v41.6、v40.85 等旧条目删掉再导入。旧版和本版曾经共用过同一个脚本 ID，不删会提示 ID 冲突。
-2. **导入位置**：酒馆助手 →「脚本库」→ 导入 JSON（不是酒馆的「扩展」页面）。
-3. **提示空间不足**：删掉不用的旧脚本/主题，刷新页面后再导入（脚本内容存在浏览器 localStorage，旧版本占位很大）。
-4. 还失败的话，把酒馆弹出的错误原文发我，我按提示改。
 
 
 ## 一行安装（酒馆助手脚本内容填 import）
