@@ -1,4 +1,9 @@
-/* 通用对话头像 · 全能美化与富文本版 v41.78（差分修复 + 面板精简 + 世界书协议优化）
+/* 通用对话头像 · 全能美化与富文本版 v41.79（段中/同行内嵌对白标签解析）
+   v41.79 变更：
+    支持段中 / 同行内嵌对白标签解析，修复「同楼层部分句子裸露原文【角色@...#...】、部分正常出头像」：
+    - 旧版正则只匹配行首【...】，动作旁白与台词写在同一段时整段被跳过；新增 findSpeakerHeadersInLine() 与 isLikelyInlineSpeakerHeader()，在归纳头像、预提取、流式预入队、服装种子提取等路径统一支持拆分；
+    - 保留前方旁白正文，把后方台词拆为独立头像气泡，同时过滤文内【道具名】与引号内名词避免误拆；
+    - 世界书模板同步强调【角色名...】需另起一行。
    v41.78 变更：
    1. 修复同角色无法生成不同表情头像：
       - 修复「纯净模式 / 完全等同智绘姬」在 buildFullPrompt 中跳过表情词（exObj.tags）的问题，纯净模式仅略过通用后缀与防废词，完整保留情绪差分；
@@ -28,7 +33,7 @@
     try { HOST_WIN.__DQ_UNIV_AVATAR_CLEANUP(); } catch (e) {}
   }
 
-  var SCRIPT_VERSION = 'v41.78';
+  var SCRIPT_VERSION = 'v41.79';
   var EVENT_REQ = 'generate-image-request';
   var EVENT_RES = 'generate-image-response';
   var DB_NAME = 'DQ_Universal_Avatar_DB_v1';
@@ -5886,7 +5891,7 @@
     '- 情绪标签保持 2~4 字简写（如：开心/微笑/温和/冷静/沉思/挑眉/生气/悲伤/害羞/惊讶），不要把长动作描写塞进 # 后。',
     '- 玩家对白：如剧情需要输出玩家台词，固定使用【{{user}}】或【玩家】，勿改用“你/少年”等泛称。',
     '- 称呼区分原则：同一张脸固定用同一个名号，勿反复换尊称/昵称以免重复生图；仅在易容/化名/变身等明显不同外貌形态时，改用【当前外显名】。',
-    '- 纯旁白、动作、神态与环境描写正常分段书写；每句对白独占一行，勿在【】外再套引号。',
+    '- 【角色名...】必须单独另起一行或独立分段书写（切勿紧接在旁白动作句末），纯旁白、动作、神态与环境描写正常分段，勿在【】外再套引号。',
     '',
     '2. 衣着外观标记与顺延继承',
     '- 格式：【角色名@当前上半身衣着#情绪】台词，或单独一行【换装:角色名|当前上半身衣着】。',
@@ -5912,7 +5917,7 @@
     '- 情绪标签保持 2~4 字简写（如：开心/微笑/温和/冷静/沉思/挑眉/生气/悲伤/害羞/惊讶），不要把长动作描写塞进 # 后。',
     '- 玩家对白：如剧情需要输出玩家台词，固定使用【{{user}}】或【玩家】，勿改用“你/少年”等泛称。',
     '- 称呼区分原则：同一张脸固定用同一个名号，勿反复换尊称/昵称以免重复生图；仅在易容/化名/变身等明显不同外貌形态时，改用【当前外显名】。',
-    '- 纯旁白、动作、神态与环境描写正常分段书写；每句对白独占一行，勿在【】外再套引号。',
+    '- 【角色名...】必须单独另起一行或独立分段书写（切勿紧接在旁白动作句末），纯旁白、动作、神态与环境描写正常分段，勿在【】外再套引号。',
     '',
     '2. 衣着外观标记与顺延继承',
     '- 格式：【角色名@中文衣名|英文上半身tag#情绪】台词，或单独一行【换装:角色名|中文衣名|英文上半身tag】（如 玄黑金纹道袍|black hanfu, gold trim；战损沾血则加 torn clothes, bloodstain）。',
@@ -17175,6 +17180,92 @@
     return wasInside || hadTag || stateObj.depth > 0;
   }
 
+  function isKnownSpeakerNameForInline(name, runningOutfits) {
+    var n = String(name || '').trim();
+    if (!n) return false;
+    if (runningOutfits && Object.prototype.hasOwnProperty.call(runningOutfits, n)) return true;
+    try {
+      var scope = getScopeId();
+      var bk = makeBaseKey(n, scope);
+      var rec = MEM_CACHE[bk];
+      if (rec && ((rec.prompt && rec.prompt.trim()) || rec.imageData || rec.manual)) return true;
+    } catch (e) {}
+    return false;
+  }
+
+  function isLikelyInlineSpeakerHeader(lineText, matchIndex, closeIdx, parsed, options) {
+    var opts = options || {};
+    var beforeText = lineText.slice(0, matchIndex);
+    var afterText = lineText.slice(closeIdx);
+    var afterTrim = afterText.trim();
+    var atLineStart = !beforeText.trim();
+
+    if (!parsed || !isValidSpeakerName(parsed.name)) return false;
+    var excludeSet = opts.excludeSet || null;
+    var skipExcluded = (opts.skipExcluded !== false);
+    var isRichSysName = (CFG.richEnabled !== false && CFG.richSystemBar !== false && (parsed.name === '时间' || parsed.name === '拍一拍'));
+    var isExcluded = (parsed.name !== '旁白' && !isRichSysName && excludeSet && excludeSet[parsed.name]);
+    if (skipExcluded && isExcluded) return false;
+
+    if (atLineStart) return true;
+
+    // 行中/段中只拆分人物对话气泡，不误拆文内提及的【旁白】【时间】【拍一拍】
+    if (parsed.name === '旁白' || parsed.name === '时间' || parsed.name === '拍一拍') return false;
+
+    if (!afterTrim) {
+      if (!opts.allowEmptyAfterAtEnd) return false;
+    } else {
+      if (/^[\s。，、；：！？…,.!?;:)\]｝】」』”"’'~～—\-]+$/.test(afterTrim)) return false;
+      if (isLikelyItemBody(afterTrim)) return false;
+    }
+
+    var hasHeaderMeta = !!(parsed.outfit || parsed.tone || parsed.inlinePrompt);
+    var endsWithSentenceBoundary = /(?:[。！？…—：:；;~～”"’'」』）】\]]|\.\.\.|!!|\?\?)\s*$/.test(beforeText);
+    var startsWithQuoteOrParen = /^[“"「『（(]/.test(afterTrim);
+    var isKnown = isKnownSpeakerNameForInline(parsed.name, opts.runningOutfits);
+
+    if (!hasHeaderMeta) {
+      var openDq = (beforeText.match(/[“「『]/g) || []).length;
+      var closeDq = (beforeText.match(/[”」』]/g) || []).length;
+      var unclosedAsciiDq = ((beforeText.match(/"/g) || []).length % 2 === 1);
+      if (openDq > closeDq || unclosedAsciiDq) return false;
+      return !!(endsWithSentenceBoundary && (startsWithQuoteOrParen || isKnown));
+    }
+
+    if (!parsed.outfit && !parsed.inlinePrompt && parsed.tone && /^\d+$/.test(parsed.tone) && !endsWithSentenceBoundary && !startsWithQuoteOrParen) {
+      return false;
+    }
+    if (!parsed.outfit && !endsWithSentenceBoundary && !startsWithQuoteOrParen && !isKnown) {
+      if (afterTrim && /^[，,、的了着过在去来之]/.test(afterTrim)) return false;
+      if (!parsed.tone && parsed.inlinePrompt && parsed.inlinePrompt.length < 6) return false;
+    }
+    return true;
+  }
+
+  function findSpeakerHeadersInLine(lineText, options) {
+    var out = [];
+    var s = String(lineText || '');
+    if (!s || s.indexOf('【') < 0) return out;
+    var re = /【([^】\n]+)】/g;
+    var m;
+    while ((m = re.exec(s)) !== null) {
+      var inner = m[1];
+      if (!inner) continue;
+      if (/^\s*(?:头像|换装|服装)[:：]/.test(inner)) continue;
+      var parsed = parseSpeakerHeader(inner);
+      if (!parsed) continue;
+      var closeIdx = m.index + m[0].length;
+      if (!isLikelyInlineSpeakerHeader(s, m.index, closeIdx, parsed, options)) continue;
+      out.push({
+        start: m.index,
+        end: closeIdx,
+        rawTag: m[0],
+        parsed: parsed
+      });
+    }
+    return out;
+  }
+
   var HISTORY_OUTFIT_SEED_CACHE = { cacheKey: '', map: {} };
 
   function seedOutfitsFromHiddenHistory(firstMesId, excludeSet, softIndex) {
@@ -17213,11 +17304,10 @@
             }
             return;
           }
-          var hm = line.match(/^\s*【([^】\n]+)】/);
-          if (hm) {
-            var parsed = parseSpeakerHeader(hm[1]);
-            if (parsed && isValidSpeakerName(parsed.name)) {
-              if (parsed.name === '旁白' || (excludeSet && excludeSet[parsed.name])) return;
+          var hdrsSeed = findSpeakerHeadersInLine(line, { excludeSet: excludeSet, skipExcluded: true, runningOutfits: seed });
+          for (var hsi = 0; hsi < hdrsSeed.length; hsi++) {
+            var parsed = hdrsSeed[hsi].parsed;
+            if (parsed && parsed.name !== '旁白') {
               var rawOf = normalizeOutfitKey(parsed.outfit);
               if (rawOf) {
                 seed[parsed.name] = isOutfitResetToken(rawOf) ? '' : rawOf;
@@ -17250,11 +17340,10 @@
         }
         return;
       }
-      var hm = line.match(/^\s*【([^】\n]+)】/);
-      if (hm) {
-        var parsed = parseSpeakerHeader(hm[1]);
-        if (parsed && isValidSpeakerName(parsed.name)) {
-          if (parsed.name === '旁白' || (excludeSet && excludeSet[parsed.name])) return;
+      var hdrsRaw = findSpeakerHeadersInLine(line, { excludeSet: excludeSet, skipExcluded: true, runningOutfits: runningOutfits });
+      for (var hri = 0; hri < hdrsRaw.length; hri++) {
+        var parsed = hdrsRaw[hri].parsed;
+        if (parsed && parsed.name !== '旁白') {
           var rawOf = normalizeOutfitKey(parsed.outfit);
           if (rawOf) runningOutfits[parsed.name] = isOutfitResetToken(rawOf) ? '' : rawOf;
         }
@@ -17843,15 +17932,12 @@
               saveCharacterOutfit(oDecl[1], isOutfitResetToken(biDof.key) ? '' : oDecl[2], null, false, 'decl');
               continue;
             }
-            var hm = lineText.match(/^\s*【([^】\n]+)】/);
-            if (hm) {
-              var parsed = parseSpeakerHeader(hm[1]);
-              if (parsed && isValidSpeakerName(parsed.name)) {
-                if (parsed.name !== '旁白' && excludeSet && excludeSet[parsed.name]) continue;
-                if (parsed.inlinePrompt) saveBasePrompt(parsed.name, parsed.inlinePrompt);
-                if (splitOutfit && parsed.outfit && !isOutfitResetToken(parsed.outfit)) {
-                  saveCharacterOutfit(parsed.name, parsed.outfitRaw || parsed.outfit, null, false, 'inline');
-                }
+            var hdrsPre = findSpeakerHeadersInLine(lineText, { excludeSet: excludeSet, skipExcluded: true });
+            for (var hpi = 0; hpi < hdrsPre.length; hpi++) {
+              var parsed = hdrsPre[hpi].parsed;
+              if (parsed.inlinePrompt) saveBasePrompt(parsed.name, parsed.inlinePrompt);
+              if (splitOutfit && parsed.outfit && !isOutfitResetToken(parsed.outfit)) {
+                saveCharacterOutfit(parsed.name, parsed.outfitRaw || parsed.outfit, null, false, 'inline');
               }
             }
           }
@@ -18139,124 +18225,201 @@
         continue;
       }
 
-      var m = lineText.match(/^\s*【([^】\n]+)】([\s\S]*)$/);
-      var parsed = m ? parseSpeakerHeader(m[1]) : null;
-      if (parsed && isValidSpeakerName(parsed.name)) {
+      function buildSpeakerBox(parsed, bodyText, bodyFrag) {
         var isRichSysName = (CFG.richEnabled !== false && CFG.richSystemBar !== false && (parsed.name === '时间' || parsed.name === '拍一拍'));
         var isExcludedSpeaker = (parsed.name !== '旁白' && !isRichSysName && excludeSet && excludeSet[parsed.name]);
-        if (!(skipExcludedBubble && isExcludedSpeaker)) {
-          var bodyText = m[2].trim();
-          var bodyFrag = null;
-          var consumedNextIdx = -1;
+        var xydInlinePlayer = false;
+        if (CFG.compatXydEnabled !== false) {
+          var mRawXydInline = bodyText.match(/\[\[XYD\|([^|\]\r\n]+)\|([UFMG])\]\]/i);
+          if (mRawXydInline && String(mRawXydInline[2] || '').toUpperCase() === 'U') {
+            xydInlinePlayer = true;
+            if (parsed.name) SESSION_XYD_PLAYER_NAMES[parsed.name] = true;
+          }
+          if (bodyFrag && bodyFrag.querySelectorAll) {
+            bodyFrag.querySelectorAll('.xy-dialogue').forEach(function (xs) {
+              xs.classList.add('dq-xy-done');
+              if ((xs.getAttribute('data-xy-gender') || '').toLowerCase() === 'user') {
+                xydInlinePlayer = true;
+                if (parsed.name) SESSION_XYD_PLAYER_NAMES[parsed.name] = true;
+              }
+            });
+          }
+          if (/\[\[\/?XYD/i.test(bodyText)) {
+            bodyText = bodyText.replace(/\[\[XYD\|[^|\]\r\n]+\|[UFMG]\]\]/gi, '').replace(/\[\[XYD\|[UFMG]\]\]/gi, '').replace(/\[\[\/XYD\]\]/gi, '').trim();
+            if (bodyFrag) {
+              var twX = doc.createTreeWalker(bodyFrag, 4, null);
+              var tnX;
+              while ((tnX = twX.nextNode())) {
+                if (tnX.nodeValue && /\[\[\/?XYD/i.test(tnX.nodeValue)) {
+                  tnX.nodeValue = tnX.nodeValue.replace(/\[\[XYD\|[^|\]\r\n]+\|[UFMG]\]\]/gi, '').replace(/\[\[XYD\|[UFMG]\]\]/gi, '').replace(/\[\[\/XYD\]\]/gi, '');
+                }
+              }
+            }
+          }
+        }
+        var rawInlineOf = normalizeOutfitKey(parsed.outfit);
+        var isResetOf = isOutfitResetToken(rawInlineOf);
+        var effectiveOutfit = '';
+        var outfitMeta = {
+          explicit: false, inherited: false, reset: false, pinned: false,
+          textOutfit: '', textExplicit: false, textReset: false,
+          forcePlayer: xydInlinePlayer,
+          mesId: (typeof mesId === 'number' && !isNaN(mesId)) ? mesId : null
+        };
 
-          if (bodyText) {
-            var closeIdx = lineText.indexOf('】') + 1;
-            ensurePlaceholder();
-            bodyFrag = buildBodyFragmentFromTokens(doc, toks, closeIdx);
-            bodyText = (bodyFrag.textContent || '').trim() || bodyText;
-          } else {
-            // 若【角色名】单独占一行且紧随的下一行不是新的【...】也不是流式未完行，自动合并下一行为对白正文
-            var peek = li + 1;
-            while (peek < lines.length) {
-              var pText = lines[peek].tokens.map(function (tk) { return tk.kind === 'text' ? tk.text : ((tk.node && tk.node.textContent) || ''); }).join('');
-              if (!pText.trim()) { peek++; continue; }
-              var pIsLastStream = !!(lastStreamingNode && peek === lines.length - 1 && lines[peek].rawNodes.indexOf(lastStreamingNode) >= 0);
-              if (!pIsLastStream && pText.indexOf('【') < 0 && !lineHasForbiddenInline(lines[peek].tokens) && !/<\/?\s*(?:updatevariable|update|logic_check|battle_judge|selection|data_block|thinking|thought)/i.test(pText)) {
+        if (splitOutfit && !isExcludedSpeaker && parsed.name !== '旁白') {
+          if (rawInlineOf) {
+            outfitMeta.explicit = true;
+            outfitMeta.textExplicit = true;
+            if (isResetOf) {
+              outfitMeta.reset = true;
+              outfitMeta.textReset = true;
+              effectiveOutfit = '';
+              if (runningOutfits) runningOutfits[parsed.name] = '';
+            } else {
+              effectiveOutfit = rawInlineOf;
+              outfitMeta.textOutfit = rawInlineOf;
+              saveCharacterOutfit(parsed.name, parsed.outfitRaw || effectiveOutfit, null, false, 'inline');
+              if (runningOutfits) runningOutfits[parsed.name] = effectiveOutfit;
+            }
+          } else if (inheritEnabled && runningOutfits && Object.prototype.hasOwnProperty.call(runningOutfits, parsed.name)) {
+            effectiveOutfit = normalizeOutfitKey(runningOutfits[parsed.name]);
+            outfitMeta.inherited = true;
+          }
+          // 手动锁定穿着优先级最高（手动锁定 > 正文 @服装 > 继承 > 原装）
+          var pinInfo = getPinnedOutfitForMessage(parsed.name, getScopeId(), mesId);
+          if (pinInfo.active) {
+            effectiveOutfit = pinInfo.outfit;
+            outfitMeta.pinned = true;
+            outfitMeta.pinMode = pinInfo.mode || '1';
+            outfitMeta.reset = false;
+            outfitMeta.explicit = false;
+          }
+        }
+
+        var isPBracket = isPlayerSpeakerName(parsed.name, false);
+        var effBracketSp = (isPBracket && parsed.name === '玩家') ? (playerNameFromVars() || '你') : parsed.name;
+        if (lastSpeakerRef && effBracketSp && effBracketSp !== '旁白' && !isRichSysName) {
+          if (!isPBracket || (isUserMes && !(lastChatSpeakerRef && lastChatSpeakerRef.name))) {
+            lastSpeakerRef.name = effBracketSp;
+          }
+        }
+        if (lastChatSpeakerRef && effBracketSp && effBracketSp !== '旁白' && !isRichSysName && !isPBracket) {
+          lastChatSpeakerRef.name = effBracketSp;
+        }
+        return makeBox(doc, parsed.name, parsed.tone, parsed.inlinePrompt, bodyText, effectiveOutfit, outfitMeta, bodyFrag);
+      }
+
+      var lineSegments = findSpeakerHeadersInLine(lineText, {
+        excludeSet: excludeSet,
+        skipExcluded: skipExcludedBubble,
+        runningOutfits: runningOutfits,
+        allowEmptyAfterAtEnd: true
+      });
+
+      if (lineSegments.length === 1 && lineSegments[0].start === 0) {
+        var singleSeg = lineSegments[0];
+        var parsed = singleSeg.parsed;
+        var bodyText = lineText.slice(singleSeg.end).trim();
+        var bodyFrag = null;
+        var consumedNextIdx = -1;
+
+        if (bodyText) {
+          ensurePlaceholder();
+          bodyFrag = buildBodyFragmentFromTokens(doc, toks, singleSeg.end);
+          bodyText = (bodyFrag.textContent || '').trim() || bodyText;
+        } else {
+          // 若【角色名】单独占一行且紧随的下一行不是新的【...】也不是流式未完行，自动合并下一行为对白正文
+          var peek = li + 1;
+          while (peek < lines.length) {
+            var pText = lines[peek].tokens.map(function (tk) { return tk.kind === 'text' ? tk.text : ((tk.node && tk.node.textContent) || ''); }).join('');
+            if (!pText.trim()) { peek++; continue; }
+            var pIsLastStream = !!(lastStreamingNode && peek === lines.length - 1 && lines[peek].rawNodes.indexOf(lastStreamingNode) >= 0);
+            if (!pIsLastStream && pText.indexOf('【') < 0 && !lineHasForbiddenInline(lines[peek].tokens) && !/<\/?\s*(?:updatevariable|update|logic_check|battle_judge|selection|data_block|thinking|thought)/i.test(pText)) {
+              var pTrimSingle = pText.trim();
+              if (pTrimSingle && !isLikelyItemBody(pTrimSingle)) {
                 ensurePlaceholder();
                 bodyFrag = buildBodyFragmentFromTokens(doc, lines[peek].tokens, 0);
                 bodyText = (bodyFrag.textContent || '').trim();
                 consumedNextIdx = peek;
               }
+            }
+            break;
+          }
+        }
+
+        if (bodyText && !isLikelyItemBody(bodyText)) {
+          outItems.push({ isBlock: true, node: buildSpeakerBox(parsed, bodyText, bodyFrag) });
+          if (consumedNextIdx > li) li = consumedNextIdx;
+          changed = true;
+          continue;
+        }
+      } else if (lineSegments.length > 0) {
+        var multiItems = [];
+        var multiCreated = false;
+        var segCursor = 0;
+        for (var sgi = 0; sgi < lineSegments.length; sgi++) {
+          var sg = lineSegments[sgi];
+          var sgParsed = sg.parsed;
+          var sgEnd = (sgi + 1 < lineSegments.length) ? lineSegments[sgi + 1].start : lineText.length;
+          var sgBodyText = lineText.slice(sg.end, sgEnd).trim();
+          var sgBodyFrag = null;
+          var sgConsumedNext = -1;
+
+          if (sgBodyText) {
+            var sgSlice = sliceTokensByCharRange(doc, toks, sg.end, sgEnd);
+            trimLeadingWhitespaceInFrag(sgSlice.frag);
+            sgBodyFrag = sgSlice.frag;
+            sgBodyText = (sgBodyFrag.textContent || '').trim() || sgBodyText;
+          } else if (sgi === lineSegments.length - 1) {
+            var peekM = li + 1;
+            while (peekM < lines.length) {
+              var pTextM = lines[peekM].tokens.map(function (tk) { return tk.kind === 'text' ? tk.text : ((tk.node && tk.node.textContent) || ''); }).join('');
+              if (!pTextM.trim()) { peekM++; continue; }
+              var pIsLastStreamM = !!(lastStreamingNode && peekM === lines.length - 1 && lines[peekM].rawNodes.indexOf(lastStreamingNode) >= 0);
+              var pTrimM = pTextM.trim();
+              var sgHasMeta = !!(sgParsed.outfit || sgParsed.tone || sgParsed.inlinePrompt);
+              if (!pIsLastStreamM && pTextM.indexOf('【') < 0 && !lineHasForbiddenInline(lines[peekM].tokens) &&
+                  !/<\/?\s*(?:updatevariable|update|logic_check|battle_judge|selection|data_block|thinking|thought)/i.test(pTextM) &&
+                  pTrimM && !isLikelyItemBody(pTrimM) && (sgHasMeta || /^[“"「『（(]/.test(pTrimM))) {
+                sgBodyFrag = buildBodyFragmentFromTokens(doc, lines[peekM].tokens, 0);
+                sgBodyText = (sgBodyFrag.textContent || '').trim();
+                sgConsumedNext = peekM;
+              }
               break;
             }
           }
 
-          if (bodyText && !isLikelyItemBody(bodyText)) {
-            var xydInlinePlayer = false;
-            if (CFG.compatXydEnabled !== false) {
-              var mRawXydInline = bodyText.match(/\[\[XYD\|([^|\]\r\n]+)\|([UFMG])\]\]/i);
-              if (mRawXydInline && String(mRawXydInline[2] || '').toUpperCase() === 'U') {
-                xydInlinePlayer = true;
-                if (parsed.name) SESSION_XYD_PLAYER_NAMES[parsed.name] = true;
-              }
-              if (bodyFrag && bodyFrag.querySelectorAll) {
-                bodyFrag.querySelectorAll('.xy-dialogue').forEach(function (xs) {
-                  xs.classList.add('dq-xy-done');
-                  if ((xs.getAttribute('data-xy-gender') || '').toLowerCase() === 'user') {
-                    xydInlinePlayer = true;
-                    if (parsed.name) SESSION_XYD_PLAYER_NAMES[parsed.name] = true;
-                  }
-                });
-              }
-              if (/\[\[\/?XYD/i.test(bodyText)) {
-                bodyText = bodyText.replace(/\[\[XYD\|[^|\]\r\n]+\|[UFMG]\]\]/gi, '').replace(/\[\[XYD\|[UFMG]\]\]/gi, '').replace(/\[\[\/XYD\]\]/gi, '').trim();
-                if (bodyFrag) {
-                  var twX = doc.createTreeWalker(bodyFrag, 4, null);
-                  var tnX;
-                  while ((tnX = twX.nextNode())) {
-                    if (tnX.nodeValue && /\[\[\/?XYD/i.test(tnX.nodeValue)) {
-                      tnX.nodeValue = tnX.nodeValue.replace(/\[\[XYD\|[^|\]\r\n]+\|[UFMG]\]\]/gi, '').replace(/\[\[XYD\|[UFMG]\]\]/gi, '').replace(/\[\[\/XYD\]\]/gi, '');
-                    }
-                  }
+          if (sgBodyText && !isLikelyItemBody(sgBodyText)) {
+            if (sg.start > segCursor) {
+              var preSegTxt = lineText.slice(segCursor, sg.start);
+              if (preSegTxt.trim()) {
+                var preSegSl = sliceTokensByCharRange(doc, toks, segCursor, sg.start);
+                if (preSegSl.tokens.length) {
+                  multiItems.push({ isBlock: false, tokens: preSegSl.tokens, trailingBr: null, isEmpty: false });
                 }
               }
             }
-            var rawInlineOf = normalizeOutfitKey(parsed.outfit);
-            var isResetOf = isOutfitResetToken(rawInlineOf);
-            var effectiveOutfit = '';
-            var outfitMeta = {
-              explicit: false, inherited: false, reset: false, pinned: false,
-              textOutfit: '', textExplicit: false, textReset: false,
-              forcePlayer: xydInlinePlayer,
-              mesId: (typeof mesId === 'number' && !isNaN(mesId)) ? mesId : null
-            };
-
-            if (splitOutfit && !isExcludedSpeaker && parsed.name !== '旁白') {
-              if (rawInlineOf) {
-                outfitMeta.explicit = true;
-                outfitMeta.textExplicit = true;
-                if (isResetOf) {
-                  outfitMeta.reset = true;
-                  outfitMeta.textReset = true;
-                  effectiveOutfit = '';
-                  if (runningOutfits) runningOutfits[parsed.name] = '';
-                } else {
-                  effectiveOutfit = rawInlineOf;
-                  outfitMeta.textOutfit = rawInlineOf;
-                  saveCharacterOutfit(parsed.name, parsed.outfitRaw || effectiveOutfit, null, false, 'inline');
-                  if (runningOutfits) runningOutfits[parsed.name] = effectiveOutfit;
-                }
-              } else if (inheritEnabled && runningOutfits && Object.prototype.hasOwnProperty.call(runningOutfits, parsed.name)) {
-                effectiveOutfit = normalizeOutfitKey(runningOutfits[parsed.name]);
-                outfitMeta.inherited = true;
-              }
-              // 手动锁定穿着优先级最高（手动锁定 > 正文 @服装 > 继承 > 原装）
-              var pinInfo = getPinnedOutfitForMessage(parsed.name, getScopeId(), mesId);
-              if (pinInfo.active) {
-                effectiveOutfit = pinInfo.outfit;
-                outfitMeta.pinned = true;
-                outfitMeta.pinMode = pinInfo.mode || '1';
-                outfitMeta.reset = false;
-                outfitMeta.explicit = false;
-              }
-            }
-
-            var isPBracket = isPlayerSpeakerName(parsed.name, false);
-            var effBracketSp = (isPBracket && parsed.name === '玩家') ? (playerNameFromVars() || '你') : parsed.name;
-            if (lastSpeakerRef && effBracketSp && effBracketSp !== '旁白' && !isRichSysName) {
-              if (!isPBracket || (isUserMes && !(lastChatSpeakerRef && lastChatSpeakerRef.name))) {
-                lastSpeakerRef.name = effBracketSp;
-              }
-            }
-            if (lastChatSpeakerRef && effBracketSp && effBracketSp !== '旁白' && !isRichSysName && !isPBracket) {
-              lastChatSpeakerRef.name = effBracketSp;
-            }
-            var boxEl = makeBox(doc, parsed.name, parsed.tone, parsed.inlinePrompt, bodyText, effectiveOutfit, outfitMeta, bodyFrag);
-            outItems.push({ isBlock: true, node: boxEl });
-            if (consumedNextIdx > li) li = consumedNextIdx;
-            changed = true;
-            continue;
+            ensurePlaceholder();
+            multiItems.push({ isBlock: true, node: buildSpeakerBox(sgParsed, sgBodyText, sgBodyFrag) });
+            multiCreated = true;
+            segCursor = sgEnd;
+            if (sgConsumedNext > li) li = sgConsumedNext;
           }
+        }
+        if (multiCreated) {
+          if (segCursor < lineText.length) {
+            var postSegTxt = lineText.slice(segCursor);
+            if (postSegTxt.trim()) {
+              var postSegSl = sliceTokensByCharRange(doc, toks, segCursor, lineText.length);
+              if (postSegSl.tokens.length) {
+                multiItems.push({ isBlock: false, tokens: postSegSl.tokens, trailingBr: line.trailingBr, isEmpty: false });
+              }
+            }
+          }
+          multiItems.forEach(function (mi) { outItems.push(mi); });
+          changed = true;
+          continue;
         }
       }
 
@@ -18474,62 +18637,85 @@
         continue;
       }
 
-      // 3) 已闭合的【角色名#语气@服装】对话行
-      var lineRest = line;
-      var hm = line.match(/^\s*【([^】\n]+)】(.*)$/);
-      if (hm) {
-        lineRest = hm[2] || '';
-        var parsed = parseSpeakerHeader(hm[1]);
-        if (parsed && isValidSpeakerName(parsed.name)) {
-          var cleanName = parsed.name;
-          if (cleanName !== '旁白' && cleanName !== '时间' && cleanName !== '拍一拍' && (!excludeSet || !excludeSet[cleanName])) {
-            var isPlayer = isPlayerSpeakerName(cleanName, false);
-            var shown = (isPlayer && cleanName === '玩家') ? (pname || '你') : cleanName;
-            if (!isPlayer) lastSpeaker = shown;
+      // 3) 已闭合的【角色名#语气@服装】对话行（支持段中/同行多句）
+      var streamHdrs = findSpeakerHeadersInLine(line, {
+        excludeSet: excludeSet,
+        skipExcluded: true,
+        runningOutfits: localOutfits
+      });
+      var richSlices = [];
+      if (streamHdrs.length > 0) {
+        if (streamHdrs[0].start > 0) {
+          richSlices.push({ speaker: lastSpeaker, text: line.slice(0, streamHdrs[0].start) });
+        }
+        for (var shi = 0; shi < streamHdrs.length; shi++) {
+          var sh = streamHdrs[shi];
+          var parsed = sh.parsed;
+          var shEnd = (shi + 1 < streamHdrs.length) ? streamHdrs[shi + 1].start : line.length;
+          var segRest = line.slice(sh.end, shEnd);
+          var segSpeaker = lastSpeaker;
+          if (parsed && isValidSpeakerName(parsed.name)) {
+            var cleanName = parsed.name;
+            if (cleanName !== '旁白' && cleanName !== '时间' && cleanName !== '拍一拍' && (!excludeSet || !excludeSet[cleanName])) {
+              var isPlayer = isPlayerSpeakerName(cleanName, false);
+              var shown = (isPlayer && cleanName === '玩家') ? (pname || '你') : cleanName;
+              if (!isPlayer) {
+                lastSpeaker = shown;
+                segSpeaker = shown;
+              } else {
+                segSpeaker = shown;
+              }
 
-            var explicitOf = normalizeOutfitKey(parsed.outfit);
-            var isReset = isOutfitResetToken(explicitOf);
-            if (parsed.outfit && parsed.outfitEn && parsed.outfitEn !== explicitOf) {
-              rememberOutfitEnAlias(shown, explicitOf, parsed.outfitEn, scope);
-            }
-            if (explicitOf) {
-              localOutfits[shown] = isReset ? '' : explicitOf;
-              if (!isReset) saveCharacterOutfit(shown, explicitOf, scope, false, 'inline');
-            }
-            var cleanOutfit = '';
-            if (splitOutfit && !isReset) {
-              cleanOutfit = explicitOf || (inheritEnabled ? normalizeOutfitKey(localOutfits[shown] || '') : '');
-            }
-            if (parsed.inlinePrompt && parsed.inlinePrompt.trim()) {
-              saveBasePrompt(shown, parsed.inlinePrompt.trim(), scope);
-            }
+              var explicitOf = normalizeOutfitKey(parsed.outfit);
+              var isReset = isOutfitResetToken(explicitOf);
+              if (parsed.outfit && parsed.outfitEn && parsed.outfitEn !== explicitOf) {
+                rememberOutfitEnAlias(shown, explicitOf, parsed.outfitEn, scope);
+              }
+              if (explicitOf) {
+                localOutfits[shown] = isReset ? '' : explicitOf;
+                if (!isReset) saveCharacterOutfit(shown, explicitOf, scope, false, 'inline');
+              }
+              var cleanOutfit = '';
+              if (splitOutfit && !isReset) {
+                cleanOutfit = explicitOf || (inheritEnabled ? normalizeOutfitKey(localOutfits[shown] || '') : '');
+              }
+              if (parsed.inlinePrompt && parsed.inlinePrompt.trim()) {
+                saveBasePrompt(shown, parsed.inlinePrompt.trim(), scope);
+              }
 
-            if (!isPlayer || CFG.playerUseAiAvatar) {
-              var exprId = detectExpression(parsed.tone || '');
-              var baseKey = makeBaseKey(shown, scope);
-              var outfitBaseKey = makeVariantKey(shown, 'default', scope, cleanOutfit);
-              var variantKey = makeVariantKey(shown, exprId, scope, cleanOutfit);
-              var rec = getCachedAvatarRec(variantKey, shown, exprId, cleanOutfit);
-              var baseRec = MEM_CACHE[baseKey] || getCachedAvatarRec(baseKey, shown, 'default', '');
-              var outfitFallbackRec = getCachedAvatarRec(outfitBaseKey, shown, 'default', cleanOutfit);
-              var isFixedCover = (CFG.mainCharFallbackMode === 'fixed') && !!getMainCharFallbackUrl(shown, scope);
-              if (CFG.autoGenerate && !isFixedCover && (!rec || !rec.imageData) && !GEN_STATE[variantKey]) {
-                if (exprId === 'default' || CFG.exprAutoGen) {
-                  enqueueGeneration(shown, exprId, parsed.inlinePrompt || (baseRec && baseRec.prompt) || '', null, false, false, false, cleanOutfit);
-                } else if ((!outfitFallbackRec || !outfitFallbackRec.imageData) && !GEN_STATE[outfitBaseKey]) {
-                  enqueueGeneration(shown, 'default', parsed.inlinePrompt || (baseRec && baseRec.prompt) || '', null, false, false, false, cleanOutfit);
+              if (!isPlayer || CFG.playerUseAiAvatar) {
+                var exprId = detectExpression(parsed.tone || '');
+                var baseKey = makeBaseKey(shown, scope);
+                var outfitBaseKey = makeVariantKey(shown, 'default', scope, cleanOutfit);
+                var variantKey = makeVariantKey(shown, exprId, scope, cleanOutfit);
+                var rec = getCachedAvatarRec(variantKey, shown, exprId, cleanOutfit);
+                var baseRec = MEM_CACHE[baseKey] || getCachedAvatarRec(baseKey, shown, 'default', '');
+                var outfitFallbackRec = getCachedAvatarRec(outfitBaseKey, shown, 'default', cleanOutfit);
+                var isFixedCover = (CFG.mainCharFallbackMode === 'fixed') && !!getMainCharFallbackUrl(shown, scope);
+                if (CFG.autoGenerate && !isFixedCover && (!rec || !rec.imageData) && !GEN_STATE[variantKey]) {
+                  if (exprId === 'default' || CFG.exprAutoGen) {
+                    enqueueGeneration(shown, exprId, parsed.inlinePrompt || (baseRec && baseRec.prompt) || '', null, false, false, false, cleanOutfit);
+                  } else if ((!outfitFallbackRec || !outfitFallbackRec.imageData) && !GEN_STATE[outfitBaseKey]) {
+                    enqueueGeneration(shown, 'default', parsed.inlinePrompt || (baseRec && baseRec.prompt) || '', null, false, false, false, cleanOutfit);
+                  }
                 }
               }
             }
           }
+          richSlices.push({ speaker: segSpeaker, text: segRest });
         }
+      } else {
+        richSlices.push({ speaker: lastSpeaker, text: line });
       }
 
       // 4) 已闭合的 [表情包:...] / [照片:...] 后台预入队（与渲染端共享角色兜底、衣柜服装键与照片 Key 规则）
-      if (MEDIA_CACHE_READY && CFG.richEnabled !== false && lineRest && RE_RICH_QUICK.test(lineRest)) {
-        var rTokens = parseRichTokens(lineRest);
-        if (rTokens && rTokens.length) {
-          var effSp = lastSpeaker;
+      if (MEDIA_CACHE_READY && CFG.richEnabled !== false) {
+        richSlices.forEach(function (rSlice) {
+          var sliceTxt = rSlice.text;
+          if (!sliceTxt || !RE_RICH_QUICK.test(sliceTxt)) return;
+          var rTokens = parseRichTokens(sliceTxt);
+          if (!rTokens || !rTokens.length) return;
+          var effSp = rSlice.speaker || lastSpeaker;
           if (!effSp) {
             try {
               var ciPre = getCurrentContextInfo();
@@ -18562,7 +18748,7 @@
               }
             }
           });
-        }
+        });
       }
     }
   }

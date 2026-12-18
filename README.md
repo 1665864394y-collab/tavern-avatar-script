@@ -28,6 +28,7 @@
 
 ## 版本
 
+- v41.79：支持段中 / 同行内嵌对白标签解析——动作旁白与 `【角色@服装#情绪】` 写在同一段时也能拆出头像气泡，不再裸露原文；同步过滤文内【道具名】避免误拆，世界书模板强调标签另起一行。
 - v41.78：修复纯净模式吞表情词与表情词归类过窄；放宽世界书首次登场及衣着状态变化（如沾血/战损）时的 `@服装` 与表情包/留影卡引导；深度精简 TAB 3 / TAB 4 重复开关、收纳底层微调并清理死代码。
 - v41.77：修复角色卡升级换文件名后 DNA 档案查不到（全员/路人无外貌词）——找不到时兜底扫同系列角色卡的 DNA 桶。
 - v41.76：修复正文换装不生效 —— DNA 默认服装不再覆盖正文 @服装 / 【换装:】；正文两种换装写法同级；手动锁仍最高。
@@ -46,13 +47,13 @@
 在酒馆助手 → 脚本库 → 新建脚本，名字随便（如「分档头像」），内容只填这一行：
 
 ```js
-import 'https://gcore.jsdelivr.net/gh/1665864394y-collab/tavern-avatar-script@v41.78/avatar-v41.78.js'
+import 'https://gcore.jsdelivr.net/gh/1665864394y-collab/tavern-avatar-script@v41.79/avatar-v41.79.js'
 ```
 
 保存并启用，刷新酒馆。备用 CDN：
 
 ```js
-import 'https://cdn.jsdelivr.net/gh/1665864394y-collab/tavern-avatar-script@v41.78/avatar-v41.78.js'
+import 'https://cdn.jsdelivr.net/gh/1665864394y-collab/tavern-avatar-script@v41.79/avatar-v41.79.js'
 ```
 
 （脚本更新后把版本号改成新的 tag 即可；tag 固定，不会半路变成别的代码。）
